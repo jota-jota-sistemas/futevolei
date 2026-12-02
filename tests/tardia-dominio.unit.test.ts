@@ -316,20 +316,11 @@ describe("planejarDuplasTardias: W.O., fora da chave e erros", () => {
     expect(r.incluidas).toEqual(["d7"]);
   });
 
-  it("recusa: nada a incluir, fase de grupos, sem jogos, dupla repetida, limite", () => {
+  it("recusa: nada a incluir, sem jogos, dupla repetida, limite", () => {
     const b = sortear(6);
     expect(planejarDuplasTardias(b, [])).toEqual({ ok: false, erro: { code: "TARDIA_BLOQUEADA" } });
     expect(planejarDuplasTardias(b, [par(1, 0)])).toEqual({ ok: false, erro: { code: "TARDIA_BLOQUEADA" } });
     expect(planejarDuplasTardias({ ...b, matches: [] }, [novaDupla(7)])).toEqual({
-      ok: false,
-      erro: { code: "TARDIA_BLOQUEADA" },
-    });
-    const g = gerarChaveamento({
-      duplas: duplas(8),
-      config: { formato: "fase de grupos", numeroDeGrupos: 2, classificadosPorGrupo: 2 },
-    });
-    if (!g.ok) throw new Error("falha");
-    expect(planejarDuplasTardias(g.bracket, [novaDupla(9)])).toEqual({
       ok: false,
       erro: { code: "TARDIA_BLOQUEADA" },
     });
@@ -383,5 +374,158 @@ describe("propriedade: nenhum resultado muda de lugar nem some em silêncio", ()
       ),
       { numRuns: 150 },
     );
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Fase de grupos
+// ---------------------------------------------------------------------------
+
+function gruposSorteados(n: number, g: number, c = 2): Bracket {
+  const r = gerarChaveamento({
+    duplas: duplas(n),
+    config: { formato: "fase de grupos", numeroDeGrupos: g, classificadosPorGrupo: c },
+  });
+  if (!r.ok) throw new Error(r.erro.code);
+  return semSeeds(numerarJogos({ ...r.bracket, campeonatoId: "c", categoriaId: "k" }));
+}
+
+const jogosDe = (b: Bracket, pairId: string) =>
+  b.matches.filter((m) => m.a.pairId === pairId || m.b.pairId === pairId);
+
+describe("planejarDuplasTardias: fase de grupos", () => {
+  it("a dupla nova entra no menor grupo e joga contra cada membro dele", () => {
+    // 7 duplas em 2 grupos (serpentina): tamanhos 3 e 4 -> entra no grupo de 3 (índice 0)
+    const b = gruposSorteados(7, 2);
+    expect(b.grupos.map((g) => g.duplas.length)).toEqual([3, 4]);
+    const r = incluir(b, [novaDupla(8)]);
+    expect(r.estruturaMudou).toBe(false);
+    expect(r.perdidos).toEqual([]);
+    expect(r.bracket.grupos.map((g) => g.duplas.length)).toEqual([4, 4]);
+    expect(r.bracket.grupos[0].duplas).toContain("d8");
+    expect(r.encaixes[0]).toMatchObject({ pairId: "d8", grupoIndice: 0, jogosNovos: 3 });
+    // 3 jogos novos, um contra cada um dos 3 do grupo; todos pendentes e do grupo certo
+    const novos = jogosDe(r.bracket, "d8");
+    expect(novos).toHaveLength(3);
+    for (const m of novos) {
+      expect(m.side).toBe("grupo");
+      expect(m.grupoId).toBe("grupo-0");
+      expect(m.vencedorId).toBeNull();
+    }
+    expect(new Set(novos.flatMap((m) => [m.a.pairId, m.b.pairId]))).toEqual(
+      new Set(["d8", ...b.grupos[0].duplas]),
+    );
+    expect(r.bracket.grupos[0].jogos).toHaveLength(6); // round-robin de 4 = 6 jogos
+    // as ordens dentro do grupo continuam sem repetição
+    const ordens = r.bracket.matches.filter((m) => m.grupoId === "grupo-0").map((m) => m.ordem);
+    expect(new Set(ordens).size).toBe(ordens.length);
+  });
+
+  it("empate de tamanho: vai para o grupo de menor índice", () => {
+    const b = gruposSorteados(8, 2);
+    const r = incluir(b, [novaDupla(9)]);
+    expect(r.bracket.grupos[0].duplas).toContain("d9");
+    expect(r.bracket.grupos.map((g) => g.duplas.length)).toEqual([5, 4]);
+  });
+
+  it("nada do que já foi lançado muda; os jogos antigos ficam idênticos", () => {
+    let b = gruposSorteados(7, 2);
+    for (let i = 0; i < 4; i++) {
+      const m = b.matches.find((x) => x.vencedorId === null)!;
+      const rr = registrarPlacar(b, m.id, 15, 8, t(i));
+      if (!rr.ok) throw new Error(rr.erro.code);
+      b = numerarJogos(rr.bracket);
+    }
+    const antes = new Map(b.matches.map((m) => [m.id, JSON.stringify(m)]));
+    const r = incluir(b, [novaDupla(8)]);
+    for (const [id, json] of antes) expect(JSON.stringify(jogo(r.bracket, id))).toBe(json);
+    expect(r.bracket.matches).toHaveLength(b.matches.length + 3);
+  });
+
+  it("os jogos novos recebem número depois dos que já existiam", () => {
+    const b = gruposSorteados(7, 2);
+    const maior = Math.max(...b.matches.map((m) => m.ordemDisputa ?? 0));
+    const r = incluir(b, [novaDupla(8)]);
+    const numeros = jogosDe(r.bracket, "d8").map((m) => m.ordemDisputa as number);
+    expect(numeros.every((n) => n > maior)).toBe(true);
+    expect(new Set(numeros).size).toBe(3);
+    expect(r.encaixes[0].ordemDisputa).toBe(Math.min(...numeros));
+  });
+
+  it("duas duplas tardias: tamanhos se equilibram e a segunda joga contra a primeira se caírem juntas", () => {
+    const b = gruposSorteados(7, 2); // grupos de 3 e 4
+    const r = incluir(b, [novaDupla(8), novaDupla(9)]);
+    // d8 -> grupo 0 (3->4); depois 4 e 4 empatam e vai para o de menor índice
+    expect(r.bracket.grupos[0].duplas).toEqual(expect.arrayContaining(["d8", "d9"]));
+    expect(r.bracket.grupos.map((g) => g.duplas.length)).toEqual([5, 4]);
+    expect(jogosDe(r.bracket, "d9").some((m) => m.a.pairId === "d8" || m.b.pairId === "d8")).toBe(true);
+    expect(r.bracket.grupos[0].jogos).toHaveLength(10); // round-robin de 5
+  });
+
+  it("dupla cadastrada e fora dos grupos entra junto, em ordem de inscrição", () => {
+    const b = gruposSorteados(7, 2);
+    const orfa = novaDupla(8);
+    const comOrfa: Bracket = { ...b, duplas: [...b.duplas, orfa] };
+    expect(duplasForaDaChave(comOrfa).map((d) => d.id)).toEqual(["d8"]);
+    const r = incluir(comOrfa, []);
+    expect(r.incluidas).toEqual(["d8"]);
+    expect(duplasForaDaChave(r.bracket)).toEqual([]);
+  });
+
+  it("jogo novo contra dupla que saiu por W.O. nasce decidido a favor da nova", () => {
+    let b = gruposSorteados(7, 2);
+    const w = marcarWO(b, "d4", "2026-02-10T00:00:00.000Z");
+    if (!w.ok) throw new Error("falha");
+    b = w.bracket;
+    // d4 (seed 4) está no grupo 0, justamente o menor, onde a dupla nova entra
+    expect(b.grupos[0].duplas).toContain("d4");
+    const r = incluir(b, [novaDupla(8)]);
+    const contra = jogosDe(r.bracket, "d8").find((m) => m.a.pairId === "d4" || m.b.pairId === "d4")!;
+    expect(contra.wo).toBe(true);
+    expect(contra.vencedorId).toBe("d8");
+    expect(contra.registradoEm).toBe("2026-02-10T00:00:00.000Z");
+    expect(jogosDe(r.bracket, "d8").filter((m) => !m.wo)).toHaveLength(2);
+  });
+
+  it("depois do mata-mata gerado a fase de grupos está encerrada: recusa", () => {
+    const b = gruposSorteados(8, 2);
+    const comMata: Bracket = {
+      ...b,
+      matches: [
+        ...b.matches,
+        { ...jogo(sortear(4), "upper-r1-j0"), id: "upper-r1-j0" } as Match,
+      ],
+    };
+    expect(planejarDuplasTardias(comMata, [novaDupla(9)])).toEqual({
+      ok: false,
+      erro: { code: "TARDIA_BLOQUEADA" },
+    });
+  });
+
+  it("não altera o chaveamento de entrada e respeita o limite", () => {
+    const b = gruposSorteados(7, 2);
+    const copia = JSON.stringify(b);
+    incluir(b, [novaDupla(8)]);
+    expect(JSON.stringify(b)).toBe(copia);
+    expect(planejarDuplasTardias(gruposSorteados(128, 8, 2), [novaDupla(129)])).toEqual({
+      ok: false,
+      erro: { code: "DUPLAS_EXCEDEM_LIMITE" },
+    });
+  });
+
+  it("a classificação do grupo conta a dupla nova sem mexer em quem já jogou", async () => {
+    const { classificarGrupo } = await import("../src/domain/bracket/standings");
+    let b = gruposSorteados(7, 2);
+    const m = b.matches.find((x) => x.grupoId === "grupo-0")!;
+    const rr = registrarPlacar(b, m.id, 15, 5, t(0));
+    if (!rr.ok) throw new Error(rr.erro.code);
+    b = numerarJogos(rr.bracket);
+    const r = incluir(b, [novaDupla(8)]);
+    const g = r.bracket.grupos[0];
+    const tabela = classificarGrupo(g, r.bracket.matches);
+    expect(tabela).toHaveLength(4);
+    expect(tabela.find((x) => x.pairId === "d8")).toMatchObject({ jogos: 0, vitorias: 0 });
+    expect(tabela.reduce((n, x) => n + x.vitorias, 0)).toBe(1); // só o jogo já lançado
   });
 });

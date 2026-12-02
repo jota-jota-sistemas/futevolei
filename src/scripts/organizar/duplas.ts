@@ -15,7 +15,7 @@
 //   [data-alternar-duplas] (abre/recolhe a lista depois do chaveamento gerado).
 
 import type { BracketStore, CategoryRef, NovaDupla, VinculosDuplaIds } from "../../store/bracketStore";
-import type { Bracket, Pair } from "../../domain/bracket/types";
+import type { Bracket, DomainError, Pair } from "../../domain/bracket/types";
 import { rotuloDupla, gerarNomeDupla } from "../../domain/pairs/nome";
 import { validarDuplaCandidata, listarDuplasOrdenadas } from "../../domain/pairs/validation";
 import { acharDuplaRepetida } from "../../domain/pairs/repetida";
@@ -370,18 +370,71 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   const chaveComDuplas = (): Bracket =>
     ({ ...(estado.bracket as Bracket), duplas: estado.duplas }) as Bracket;
 
-  /** "Ana & Bia enfrenta Cris & Duda no Jogo 4" / "... avança direto (bye)". */
+  /** "Ana & Bia enfrenta Cris & Duda no Jogo 4" / "... entra no Grupo 2" / "... avança direto (bye)". */
   function descreverEncaixes(plano: Extract<ResultadoTardia, { ok: true }>): string[] {
     const nome = (id: string | null): string => {
       const d = plano.bracket.duplas.find((x) => x.id === id);
       return d ? rotuloDupla(d) : "?";
     };
-    return plano.encaixes.map((e) =>
-      e.adversarioId === null
+    return plano.encaixes.map((e) => {
+      if (e.grupoIndice !== undefined) {
+        const n = e.jogosNovos ?? 0;
+        return `${nome(e.pairId)} entra no Grupo ${e.grupoIndice + 1} e ganha ${n} ${n === 1 ? "jogo" : "jogos"}`;
+      }
+      return e.adversarioId === null
         ? `${nome(e.pairId)} avança direto (bye)`
         : `${nome(e.pairId)} enfrenta ${nome(e.adversarioId)}` +
-          (e.ordemDisputa !== null ? ` no Jogo ${e.ordemDisputa}` : ""),
-    );
+            (e.ordemDisputa !== null ? ` no Jogo ${e.ordemDisputa}` : "");
+    });
+  }
+
+  type PlanoOk = Extract<ResultadoTardia, { ok: true }>;
+  type PlanoParaTela = { plano: PlanoOk; forte: boolean } | { erro: DomainError };
+
+  /**
+   * Primeiro tenta o modo estrito (nada se perde). Se a chave está cheia ou algum
+   * resultado se perderia, calcula o que aconteceria gerando a chave de novo, para
+   * a pessoa decidir com tudo à vista (`forte`).
+   */
+  function planejarParaTela(novas: Pair[]): PlanoParaTela {
+    const chave = chaveComDuplas();
+    const estrito = planejarDuplasTardias(chave, novas);
+    if (estrito.ok) return { plano: estrito, forte: false };
+    if (estrito.erro.code !== "TARDIA_SEM_VAGA" && estrito.erro.code !== "TARDIA_PERDERIA_RESULTADOS") {
+      return { erro: estrito.erro };
+    }
+    const amplo = planejarDuplasTardias(chave, novas, { permitirMudarEstrutura: true, permitirPerdas: true });
+    return amplo.ok ? { plano: amplo, forte: true } : { erro: amplo.erro };
+  }
+
+  /** O que a regeração faz, em linhas: chave maior e/ou resultados apagados. */
+  function descreverRegeracao(plano: PlanoOk, quem: string): { texto: string; detalhes: string[] } {
+    const partes: string[] = [];
+    if (plano.estruturaMudou) {
+      partes.push("A chave está cheia: incluir a dupla exige gerar a chave de novo, com mais vagas.");
+    }
+    if (plano.perdidos.length > 0) {
+      partes.push(
+        plano.estruturaMudou
+          ? "Os resultados que não se repetem na chave nova são apagados."
+          : "A dupla que está com a vaga livre já jogou: incluir " + quem + " apaga os resultados abaixo.",
+      );
+    } else {
+      partes.push("Nenhum resultado será apagado.");
+    }
+    const chave = chaveComDuplas();
+    const nome = (id: string): string => {
+      const d = chave.duplas.find((x) => x.id === id) ?? plano.bracket.duplas.find((x) => x.id === id);
+      return d ? rotuloDupla(d) : "?";
+    };
+    const detalhes = plano.perdidos.slice(0, 8).map((r) => {
+      const antigo = chave.matches.find((m) => m.id === r.matchId);
+      const jogo = antigo?.ordemDisputa != null ? `Jogo ${antigo.ordemDisputa}` : "Jogo";
+      const placar = r.placarA !== null && r.placarB !== null ? ` (${r.placarA} x ${r.placarB})` : "";
+      return `${jogo}: ${nome(r.a)} x ${nome(r.b)}${placar}, venceu ${nome(r.vencedorId)}`;
+    });
+    if (plano.perdidos.length > 8) detalhes.push(`e mais ${plano.perdidos.length - 8}`);
+    return { texto: partes.join(" "), detalhes };
   }
 
   function fecharPainelTardia(): void {
@@ -395,6 +448,8 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     texto: string;
     detalhes: string[];
     confirmar: string;
+    /** Confirmação que apaga ou refaz algo: botão de perigo. */
+    perigo?: boolean;
     aoConfirmar: (msg: HTMLElement) => Promise<void>;
     aoCancelar: () => void;
   }): HTMLElement {
@@ -423,7 +478,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     acoes.className = "org__dupla-acoes";
     const confirmar = document.createElement("button");
     confirmar.type = "button";
-    confirmar.className = "org__botao org__botao--primario";
+    confirmar.className = opts.perigo ? "org__botao org__botao--perigo" : "org__botao org__botao--primario";
     confirmar.textContent = opts.confirmar;
     confirmar.addEventListener("click", () => {
       confirmar.disabled = true;
@@ -469,18 +524,24 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
       seed: 0,
       criadoEm: agora().toISOString(),
     };
-    const plano = planejarDuplasTardias(chaveComDuplas(), [provisoria]);
-    if (!plano.ok) {
-      mostrarErro(mensagemErro(plano.erro));
+    const calculo = planejarParaTela([provisoria]);
+    if ("erro" in calculo) {
+      mostrarErro(mensagemErro(calculo.erro));
       return;
     }
+    const { plano, forte } = calculo;
+    const quem = rotuloDupla(provisoria);
+    const regeracao = forte ? descreverRegeracao(plano, quem) : null;
     fecharPainelTardia();
     painelTardia = montarPainel({
-      rotulo: `Incluir ${rotuloDupla(provisoria)} na chave`,
-      texto: `Incluir ${rotuloDupla(provisoria)} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`,
-      detalhes: descreverEncaixes(plano),
-      confirmar: "Incluir na chave",
-      aoConfirmar: (msg) => incluirNaChave([dados], msg),
+      rotulo: `Incluir ${quem} na chave`,
+      texto: regeracao
+        ? `${regeracao.texto} Incluir ${quem} mesmo assim?`
+        : `Incluir ${quem} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`,
+      detalhes: [...descreverEncaixes(plano), ...(regeracao?.detalhes ?? [])],
+      confirmar: forte ? "Gerar a chave de novo e incluir" : "Incluir na chave",
+      perigo: forte,
+      aoConfirmar: (msg) => incluirNaChave([dados], msg, forte ? plano : null),
       aoCancelar: fecharPainelTardia,
     });
     form?.after(painelTardia);
@@ -491,16 +552,26 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   function abrirConfirmacaoForaDaChave(dupla: Pair, li: HTMLElement): void {
     li.replaceChildren();
     li.classList.add("org__dupla--editando");
-    const plano = planejarDuplasTardias(chaveComDuplas(), []);
-    const detalhes = plano.ok ? descreverEncaixes(plano) : [];
+    const calculo = planejarParaTela([]);
+    const quem = rotuloDupla(dupla);
     const painel = montarPainel({
-      rotulo: `Incluir ${rotuloDupla(dupla)} na chave`,
-      texto: plano.ok
-        ? `Incluir ${rotuloDupla(dupla)} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`
-        : mensagemErro(plano.erro),
-      detalhes,
-      confirmar: "Incluir na chave",
-      aoConfirmar: (msg) => incluirNaChave([], msg),
+      rotulo: `Incluir ${quem} na chave`,
+      texto:
+        "erro" in calculo
+          ? mensagemErro(calculo.erro)
+          : calculo.forte
+            ? `${descreverRegeracao(calculo.plano, quem).texto} Incluir ${quem} mesmo assim?`
+            : `Incluir ${quem} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`,
+      detalhes:
+        "erro" in calculo
+          ? []
+          : [
+              ...descreverEncaixes(calculo.plano),
+              ...(calculo.forte ? descreverRegeracao(calculo.plano, quem).detalhes : []),
+            ],
+      confirmar: "erro" in calculo ? "Incluir na chave" : calculo.forte ? "Gerar a chave de novo e incluir" : "Incluir na chave",
+      perigo: !("erro" in calculo) && calculo.forte,
+      aoConfirmar: (msg) => incluirNaChave([], msg, "erro" in calculo || !calculo.forte ? null : calculo.plano),
       aoCancelar: () => {
         confirmandoTardiaId = null;
         render();
@@ -511,13 +582,29 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   }
 
   /** Grava a inclusão (a store recalcula tudo com o estado mais novo do banco). */
-  async function incluirNaChave(novas: NovaDupla[], msg: HTMLElement): Promise<void> {
+  async function incluirNaChave(
+    novas: NovaDupla[],
+    msg: HTMLElement,
+    /** Presente quando a pessoa confirmou gerar a chave de novo (com a lista de perdas que viu). */
+    regeracao: PlanoOk | null = null,
+  ): Promise<void> {
     if (ocupado || estado.bracket === null) return;
     msg.textContent = "";
     travar(true);
     try {
       const anterior = estado.bracket;
-      const res = await store.incluirDuplasTardias(ref, novas, {});
+      const res = await store.incluirDuplasTardias(
+        ref,
+        novas,
+        regeracao
+          ? {
+              permitirMudarEstrutura: true,
+              permitirPerdas: true,
+              // só aceita perder o que viu na prévia
+              maxPerdas: regeracao.perdidos.length,
+            }
+          : {},
+      );
       if (!res.ok) {
         const texto = mensagemErro(res.erro);
         msg.textContent = texto;

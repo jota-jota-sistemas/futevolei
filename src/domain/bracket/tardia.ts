@@ -59,6 +59,10 @@ export interface Encaixe {
   /** Quem ela enfrenta; `null` = ficou com bye e avança direto. */
   adversarioId: PairId | null;
   ordemDisputa: number | null;
+  /** Fase de grupos: índice (0-based) do grupo em que a dupla entrou. */
+  grupoIndice?: number;
+  /** Fase de grupos: quantos jogos novos ela ganhou. */
+  jogosNovos?: number;
 }
 
 export interface OpcoesTardia {
@@ -157,8 +161,8 @@ function resultadoReal(m: Match): boolean {
  * aqui). Não grava nada e não altera `bracket`.
  *
  * Erros:
- * - `TARDIA_BLOQUEADA`: sem jogos, fase de grupos, estrutura não reconhecida ou
- *   dupla repetida;
+ * - `TARDIA_BLOQUEADA`: sem jogos, estrutura não reconhecida, dupla repetida ou
+ *   fase de grupos já encerrada (mata-mata gerado);
  * - `DUPLAS_EXCEDEM_LIMITE`: passaria de 128 duplas;
  * - `TARDIA_SEM_VAGA`: a chave está cheia e `permitirMudarEstrutura` é falso;
  * - `TARDIA_PERDERIA_RESULTADOS`: algum resultado não tem onde voltar e
@@ -170,6 +174,7 @@ export function planejarDuplasTardias(
   opcoes: OpcoesTardia = {},
 ): ResultadoTardia {
   if (bracket.matches.length === 0) return falha("TARDIA_BLOQUEADA");
+  if (bracket.formato === "fase de grupos") return planejarEmGrupos(bracket, novas);
   const seedsAtuais = reconstruirSeeds(bracket);
   if (seedsAtuais === null) return falha("TARDIA_BLOQUEADA");
 
@@ -334,5 +339,114 @@ export function planejarDuplasTardias(
     encaixes,
     perdidos,
     estruturaMudou,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Fase de grupos
+// ---------------------------------------------------------------------------
+
+/**
+ * Dupla tardia na fase de grupos: entra no MENOR grupo (empate: o de menor
+ * índice) e ganha um jogo contra cada membro dele. Nada do que já foi lançado é
+ * tocado: os grupos continuam como estão, só um deles cresce. Vale enquanto o
+ * mata-mata não foi gerado. Jogos novos contra dupla que saiu por W.O. já nascem
+ * decididos para a dupla nova, como qualquer jogo pendente de uma dupla em W.O.
+ */
+function planejarEmGrupos(bracket: Bracket, novas: ReadonlyArray<Pair>): ResultadoTardia {
+  if (bracket.grupos.length === 0 || bracket.matches.some((m) => m.side !== "grupo")) {
+    return falha("TARDIA_BLOQUEADA");
+  }
+  const nosGrupos = new Set(bracket.grupos.flatMap((g) => g.duplas));
+  const entrantes: Pair[] = bracket.duplas.filter((d) => !nosGrupos.has(d.id));
+  for (const n of novas) {
+    if (nosGrupos.has(n.id)) return falha("TARDIA_BLOQUEADA");
+    if (!entrantes.some((e) => e.id === n.id)) entrantes.push(n);
+  }
+  if (entrantes.length === 0) return falha("TARDIA_BLOQUEADA");
+  entrantes.sort((x, y) => x.criadoEm.localeCompare(y.criadoEm) || x.id.localeCompare(y.id));
+
+  const total = nosGrupos.size + entrantes.length;
+  if (total > LIMITE_DUPLAS) return falha("DUPLAS_EXCEDEM_LIMITE");
+
+  const grupos = bracket.grupos.map((g) => ({ ...g, duplas: [...g.duplas], jogos: [...g.jogos] }));
+  const proximaOrdem = new Map<string, number>();
+  for (const g of grupos) {
+    const ordens = bracket.matches.filter((m) => m.grupoId === g.id).map((m) => m.ordem);
+    proximaOrdem.set(g.id, ordens.length > 0 ? Math.max(...ordens) + 1 : 0);
+  }
+
+  const novosJogos: Match[] = [];
+  const noGrupo = new Map<PairId, { indice: number; jogos: MatchId[] }>();
+  for (const e of entrantes) {
+    const alvo = grupos.reduce((menor, g) => (g.duplas.length < menor.duplas.length ? g : menor));
+    const ids: MatchId[] = [];
+    for (const outro of alvo.duplas) {
+      const ordem = proximaOrdem.get(alvo.id) as number;
+      proximaOrdem.set(alvo.id, ordem + 1);
+      const jogo: Match = {
+        id: `grupo-${alvo.indice}-${outro}-${e.id}`,
+        side: "grupo",
+        rodada: 1,
+        ordem,
+        a: { pairId: outro },
+        b: { pairId: e.id },
+        vencedorId: null,
+        registradoEm: null,
+        ordemDisputa: null,
+        placarA: null,
+        placarB: null,
+        grupoId: alvo.id,
+      };
+      novosJogos.push(jogo);
+      alvo.jogos.push(jogo.id);
+      ids.push(jogo.id);
+    }
+    alvo.duplas.push(e.id);
+    noGrupo.set(e.id, { indice: alvo.indice, jogos: ids });
+  }
+
+  // Seeds definitivos das que entraram (continuam a contagem; o dos demais não muda).
+  const seedDe = new Map(entrantes.map((e, i) => [e.id, nosGrupos.size + i + 1]));
+  const duplas: Pair[] = bracket.duplas.map((d) =>
+    seedDe.has(d.id) ? { ...d, seed: seedDe.get(d.id) as number } : d,
+  );
+  for (const e of entrantes) {
+    if (!duplas.some((d) => d.id === e.id)) duplas.push({ ...e, seed: seedDe.get(e.id) as number });
+  }
+
+  let novo: Bracket = {
+    ...bracket,
+    duplas,
+    grupos,
+    matches: [...bracket.matches, ...novosJogos],
+  };
+  const saidas = duplas.map((d) => d.woEm).filter((x): x is string => !!x).sort();
+  novo = aplicarWOsPendentes(novo, saidas[saidas.length - 1] ?? "");
+  novo = numerarJogos(novo);
+
+  const porId = new Map(novo.matches.map((m) => [m.id, m]));
+  const encaixes: Encaixe[] = entrantes.map((e) => {
+    const g = noGrupo.get(e.id) as { indice: number; jogos: MatchId[] };
+    const numeros = g.jogos
+      .map((id) => porId.get(id)?.ordemDisputa ?? null)
+      .filter((n): n is number => n !== null);
+    return {
+      pairId: e.id,
+      matchId: g.jogos[0] ?? "",
+      adversarioId: null,
+      ordemDisputa: numeros.length > 0 ? Math.min(...numeros) : null,
+      grupoIndice: g.indice,
+      jogosNovos: g.jogos.length,
+    };
+  });
+
+  return {
+    ok: true,
+    bracket: novo,
+    incluidas: entrantes.map((e) => e.id),
+    encaixes,
+    perdidos: [],
+    estruturaMudou: false,
   };
 }
