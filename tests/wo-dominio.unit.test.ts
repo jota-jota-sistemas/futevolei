@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import fc from "fast-check";
 import type { Bracket, Format, Match, Pair, PairId } from "../src/domain/bracket/types";
 import { gerarChaveamento } from "../src/domain/bracket/generator";
+import { numerarJogos } from "../src/domain/bracket/ordenacao";
 import { registrarPlacar, registrarVencedor } from "../src/domain/bracket/progression";
 import { aplicarWOsPendentes, duplaEmWO, marcarWO } from "../src/domain/bracket/wo";
 
@@ -245,6 +246,21 @@ describe("dupla eliminação", () => {
     const b0 = gerar(6, "dupla eliminação");
     const b = wo(b0, "d3");
     expect(b.matches.map((m) => m.id)).toEqual(b0.matches.map((m) => m.id));
+  });
+});
+
+describe("numeração dos jogos", () => {
+  it("jogo decidido por W.O. não consome número da fila; os demais são numerados", () => {
+    const b = numerarJogos(wo(gerar(8, "eliminação simples"), "d1"));
+    const decidido = entre(b, "d1", "d8");
+    expect(decidido.wo).toBe(true);
+    expect(decidido.ordemDisputa).toBeNull();
+    const numeros = b.matches
+      .filter((m) => m.ordemDisputa !== null)
+      .map((m) => m.ordemDisputa as number)
+      .sort((x, y) => x - y);
+    // sem buracos: 1, 2, 3...
+    expect(numeros).toEqual(numeros.map((_, i) => i + 1));
   });
 });
 

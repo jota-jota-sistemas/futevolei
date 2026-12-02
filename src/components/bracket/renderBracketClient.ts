@@ -161,7 +161,8 @@ function resolverSlot(
     estado: "definido",
     // Fallback defensivo: se a dupla não estiver no mapa, mostra o id em vez de
     // quebrar a renderização. Não inventa dados.
-    rotulo: dupla ? rotuloDupla(dupla) : p.pairId,
+    // Dupla que saiu por desistência/W.O. continua visível, marcada.
+    rotulo: dupla ? rotuloDupla(dupla) + (dupla.woEm ? " (W.O.)" : "") : p.pairId,
     pairId: p.pairId,
     vencedora: match.vencedorId !== null && match.vencedorId === p.pairId,
   };
@@ -195,8 +196,9 @@ function renderMatchCard(
   // Editável apenas quando há callback E ambas as duplas estão definidas (jogo
   // pronto). Vale também para jogos já decididos: editar o placar corrige o
   // resultado (a cascata é tratada pela progressão).
+  // Jogo decidido por W.O. não tem placar para editar.
   const editavel =
-    typeof opcoes?.aoAbrirPlacar === "function" && ambasDefinidas;
+    typeof opcoes?.aoAbrirPlacar === "function" && ambasDefinidas && match.wo !== true;
 
   const ariaConfronto = (() => {
     const base = `Confronto: ${slotA.rotulo} contra ${slotB.rotulo}`;
@@ -206,7 +208,8 @@ function renderMatchCard(
         match.placarA !== null && match.placarB !== null
           ? ` (${match.placarA} a ${match.placarB})`
           : "";
-      return `${base}. Vencedora: ${vencedora}${placar}`;
+      const porWo = match.wo === true ? " por W.O." : "";
+      return `${base}. Vencedora${porWo}: ${vencedora}${placar}`;
     }
     if (aoVivo) return `${base}. Ao vivo: ${match.placarA} a ${match.placarB}`;
     if (pendente) return `${base}. Resultado pendente`;
@@ -304,7 +307,14 @@ function renderMatchCard(
   }
 
 
-  if (aoVivo) {
+  if (match.wo === true && temVencedor) {
+    filhos.push(
+      el("p", {
+        classes: ["match-card__estado", "match-card__estado--wo"],
+        texto: "W.O.",
+      }),
+    );
+  } else if (aoVivo) {
     filhos.push(
       el("p", {
         classes: ["match-card__estado", "match-card__estado--aovivo"],

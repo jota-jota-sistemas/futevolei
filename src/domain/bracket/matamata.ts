@@ -87,17 +87,19 @@ export function prepararMataMata(bracket: Bracket, agora?: string): PreparoMataM
   for (const d of bracket.duplas) duplas.set(d.id, d);
   for (const d of pos.bracket.duplas) duplas.set(d.id, { ...d });
 
-  const numerado: Bracket = numerarJogos({
+  const montado: Bracket = {
     ...bracket,
     duplas: Array.from(duplas.values()),
     matches: [...jogosGrupo, ...jogosMata],
-  });
+  };
   // Dupla em W.O. que se classificou perde a estreia (issue #62). Só roda quando
-  // quem chama injeta `agora`; sem duplas em W.O. a chave sai como estava.
-  const combinado: Bracket =
-    agora !== undefined && numerado.duplas.some((d) => !!d.woEm)
-      ? aplicarWOsPendentes(numerado, agora)
-      : numerado;
+  // quem chama injeta `agora`; sem duplas em W.O. a chave sai como estava. Vem
+  // ANTES da numeração: jogo decidido por W.O. não entra na fila de jogos.
+  const resolvido: Bracket =
+    agora !== undefined && montado.duplas.some((d) => !!d.woEm)
+      ? aplicarWOsPendentes(montado, agora)
+      : montado;
+  const combinado: Bracket = numerarJogos(resolvido);
 
   const nome = (id: string | null): string => {
     const d = id ? duplas.get(id) : undefined;

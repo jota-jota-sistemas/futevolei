@@ -48,6 +48,12 @@ export interface DepsDuplas {
   seletor: () => SeletorJogadores | null;
   /** Opções de jogadores para o autocomplete da edição (null = indisponível). */
   opcoesJogadores: () => OpcoesJogadores | null;
+  /**
+   * Depois de uma dupla ser marcada como W.O.: a página grava a colocação final
+   * (se a campeã mudou) e avisa que a fase de grupos fechou. `estado.bracket` já
+   * está atualizado. Opcional.
+   */
+  aoMarcarWO?: (anterior: Bracket, atual: Bracket) => void | Promise<void>;
   agora?: () => Date;
 }
 
@@ -78,6 +84,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
 
   let ocupado = false; // anti duplo toque em qualquer gravação desta seção
   let editandoId: string | null = null;
+  let confirmandoWoId: string | null = null; // dupla com a confirmação de W.O. aberta
 
   const mostrarErro = (texto: string): void => {
     if (erro) erro.textContent = texto;
@@ -331,6 +338,95 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   }
 
   // ----------------------------------------------------------------------
+  // W.O. / desistência (com o chaveamento já gerado)
+  // ----------------------------------------------------------------------
+  function abrirConfirmacaoWO(dupla: Pair, li: HTMLElement): void {
+    li.replaceChildren();
+    li.classList.add("org__dupla--editando");
+
+    const painel = document.createElement("div");
+    painel.className = "org__dupla-edicao";
+    painel.setAttribute("role", "alertdialog");
+    painel.setAttribute("aria-label", `Confirmar W.O. da dupla ${rotuloDupla(dupla)}`);
+
+    const texto = document.createElement("p");
+    texto.className = "org__dupla-wo-aviso";
+    texto.textContent =
+      `Marcar ${rotuloDupla(dupla)} como W.O.? Os jogos que ela ainda não disputou ` +
+      "serão dados como vitória dos adversários, que avançam. Os jogos já decididos " +
+      "continuam valendo. Isso não pode ser desfeito.";
+
+    const msg = document.createElement("p");
+    msg.className = "org__erro";
+    msg.setAttribute("role", "alert");
+
+    const acoes = document.createElement("div");
+    acoes.className = "org__dupla-acoes";
+    const confirmar = document.createElement("button");
+    confirmar.type = "button";
+    confirmar.className = "org__botao org__botao--perigo";
+    confirmar.textContent = "Confirmar W.O.";
+    confirmar.addEventListener("click", () => {
+      confirmar.disabled = true;
+      void marcarWO(dupla, msg).finally(() => {
+        confirmar.disabled = false;
+      });
+    });
+    const cancelar = document.createElement("button");
+    cancelar.type = "button";
+    cancelar.className = "org__botao";
+    cancelar.textContent = "Cancelar";
+    cancelar.addEventListener("click", () => {
+      confirmandoWoId = null;
+      render();
+    });
+    acoes.append(confirmar, cancelar);
+
+    painel.append(texto, msg, acoes);
+    li.append(painel);
+    cancelar.focus(); // o foco cai no gesto seguro, não no destrutivo
+  }
+
+  async function marcarWO(dupla: Pair, msg: HTMLElement): Promise<void> {
+    if (ocupado) return;
+    msg.textContent = "";
+    travar(true);
+    try {
+      const anterior = estado.bracket;
+      const res = await store.marcarDuplaWO(ref, dupla.id);
+      if (!res.ok) {
+        const texto = mensagemErro(res.erro);
+        msg.textContent = texto;
+        avisar({ texto, tipo: "erro" });
+        return;
+      }
+      const atual = res.valor;
+      estado.bracket = atual;
+      estado.duplas = listarDuplasOrdenadas(
+        estado.duplas.map((d) => {
+          const woEm = atual.duplas.find((x) => x.id === d.id)?.woEm;
+          return woEm ? { ...d, woEm } : d;
+        })
+      );
+      confirmandoWoId = null;
+      render();
+      deps.aoMudar();
+      const antes = new Set((anterior?.matches ?? []).filter((m) => m.wo === true).map((m) => m.id));
+      const resolvidos = atual.matches.filter((m) => m.wo === true && !antes.has(m.id)).length;
+      const detalhe =
+        resolvidos === 0
+          ? ""
+          : resolvidos === 1
+            ? " 1 jogo foi dado como vitória do adversário."
+            : ` ${resolvidos} jogos foram dados como vitória dos adversários.`;
+      avisar({ texto: `Dupla ${rotuloDupla(dupla)} marcada como W.O.${detalhe}` });
+      if (anterior) await deps.aoMarcarWO?.(anterior, atual);
+    } finally {
+      travar(false);
+    }
+  }
+
+  // ----------------------------------------------------------------------
   // Desenho da lista
   // ----------------------------------------------------------------------
   // Depois do chaveamento gerado a lista é só consulta: começa recolhida.
@@ -369,6 +465,12 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     if (avisoTravada) avisoTravada.hidden = !travadas || estado.duplas.length === 0;
 
     if (editandoId !== null && !estado.duplas.some((d) => d.id === editandoId)) editandoId = null;
+    if (
+      confirmandoWoId !== null &&
+      (!travadas || !estado.duplas.some((d) => d.id === confirmandoWoId && !d.woEm))
+    ) {
+      confirmandoWoId = null;
+    }
 
     for (const dupla of estado.duplas) {
       const li = document.createElement("li");
@@ -381,12 +483,27 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
         continue;
       }
 
+      if (dupla.id === confirmandoWoId) {
+        lista.append(li);
+        abrirConfirmacaoWO(dupla, li);
+        continue;
+      }
+
       const info = document.createElement("div");
       info.className = "org__dupla-info";
       const nome = document.createElement("span");
       nome.className = "org__dupla-nome";
       nome.textContent = rotuloDupla(dupla);
       info.append(nome);
+      if (dupla.woEm) {
+        // Saiu por desistência/W.O.: continua na lista, marcada.
+        li.classList.add("org__dupla--wo");
+        const selo = document.createElement("span");
+        selo.className = "org__dupla-wo";
+        selo.textContent = "W.O.";
+        selo.title = "Saiu do campeonato (desistência ou W.O.)";
+        info.append(selo);
+      }
       const v = estado.vinculos[dupla.id];
       if (v && (v.jogadorAId || v.jogadorBId)) {
         // Ícone no lugar do texto; o texto fica na dica e no leitor de tela.
@@ -426,6 +543,24 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
         rem.setAttribute("aria-label", `Remover dupla ${rotuloDupla(dupla)}`);
         rem.addEventListener("click", () => void remover(dupla));
         acoes.append(editar, rem);
+        li.append(acoes);
+      } else if (!dupla.woEm) {
+        // Com o chaveamento gerado não dá para remover, mas dá para tirar a
+        // dupla da disputa (desistência/W.O.), com confirmação.
+        const acoes = document.createElement("div");
+        acoes.className = "org__dupla-acoes";
+        const botaoWo = document.createElement("button");
+        botaoWo.type = "button";
+        botaoWo.className = "org__wo-botao";
+        botaoWo.textContent = "W.O.";
+        botaoWo.title = "Marcar desistência ou W.O.";
+        botaoWo.setAttribute("aria-label", `Marcar dupla ${rotuloDupla(dupla)} como W.O.`);
+        botaoWo.addEventListener("click", () => {
+          if (ocupado) return;
+          confirmandoWoId = dupla.id;
+          render();
+        });
+        acoes.append(botaoWo);
         li.append(acoes);
       }
       lista.append(li);

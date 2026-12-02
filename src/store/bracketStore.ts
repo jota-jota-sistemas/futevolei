@@ -39,6 +39,7 @@ import {
   validarNomesAtletas,
 } from "../domain/pairs/validation";
 import { gerarNomeDupla } from "../domain/pairs/nome";
+import { numerarJogos } from "../domain/bracket/ordenacao";
 import { aplicarWOsPendentes, marcarWO } from "../domain/bracket/wo";
 import { normalizarStatus } from "../domain/campeonatos/status";
 
@@ -929,13 +930,16 @@ export function criarBracketStoreBrowser(
       let gravarDupla = true;
       const marcou = marcarWO(atual, duplaId, agora);
       if (marcou.ok) {
-        proximo = marcou.bracket;
+        // Numera os jogos que passaram a ter as duas duplas definidas (os já
+        // numerados não mudam), como a tela faz depois de cada placar.
+        proximo = numerarJogos(marcou.bracket);
       } else if (marcou.erro.code === "DUPLA_JA_EM_WO") {
-        proximo = aplicarWOsPendentes(atual, agora);
-        gravarDupla = false;
-        if (JSON.stringify(proximo.matches) === JSON.stringify(atual.matches)) {
+        const resolvido = aplicarWOsPendentes(atual, agora);
+        if (JSON.stringify(resolvido.matches) === JSON.stringify(atual.matches)) {
           return marcou; // nada a completar
         }
+        proximo = numerarJogos(resolvido);
+        gravarDupla = false;
       } else {
         return marcou;
       }

@@ -44,7 +44,9 @@ function elegivel(m: Match): boolean {
     m.a.pairId !== null &&
     m.b.pairId !== null &&
     m.a.bye !== true &&
-    m.b.bye !== true
+    m.b.bye !== true &&
+    // Decidido por W.O. (issue #62): não será disputado, então não entra na fila.
+    m.wo !== true
   );
 }
 
@@ -117,7 +119,7 @@ export function numerarJogos(bracket: Bracket): Bracket {
 
 /** Jogo de mata-mata que será de fato disputado (sem BYE). */
 function disputavelMataMata(m: Match): boolean {
-  return m.side !== "grupo" && m.a.bye !== true && m.b.bye !== true;
+  return m.side !== "grupo" && m.a.bye !== true && m.b.bye !== true && m.wo !== true;
 }
 /**
  * Numera (in place) os jogos de mata-mata ainda sem número, a partir de
