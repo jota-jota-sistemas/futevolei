@@ -15,8 +15,6 @@ export function mensagemErro(erro: DomainError): string {
       return "Já existe uma dupla com esse nome nesta categoria.";
     case "REMOCAO_BLOQUEADA":
       return "Não é possível remover duplas depois que o chaveamento foi gerado.";
-    case "EDICAO_BLOQUEADA":
-      return "Não é possível editar duplas depois que o chaveamento foi gerado.";
     case "FORMATO_AUSENTE":
       return "Escolha um formato antes de gerar o chaveamento.";
     case "FORMATO_INVALIDO":

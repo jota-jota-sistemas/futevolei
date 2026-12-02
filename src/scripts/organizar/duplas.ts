@@ -322,6 +322,19 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
           estado.duplas = listarDuplasOrdenadas(
             estado.duplas.map((d) => (d.id === dupla.id ? res.valor : d))
           );
+          // Chaveamento já gerado: ele guarda uma cópia das duplas em memória;
+          // atualiza só os nomes (o seed e a posição na chave não mudam).
+          if (estado.bracket) {
+            const novo = res.valor;
+            estado.bracket = {
+              ...estado.bracket,
+              duplas: estado.bracket.duplas.map((d) =>
+                d.id === novo.id
+                  ? { ...d, nomeDupla: novo.nomeDupla, atletaA: novo.atletaA, atletaB: novo.atletaB }
+                  : d
+              ),
+            };
+          }
           editandoId = null;
           render();
           deps.aoMudar();
@@ -477,7 +490,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
       li.className = "org__dupla";
       li.dataset.duplaId = dupla.id;
 
-      if (dupla.id === editandoId && !travadas) {
+      if (dupla.id === editandoId) {
         lista.append(li);
         abrirEdicao(dupla, li);
         continue;
@@ -522,9 +535,10 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
       }
       li.append(info);
 
-      if (!travadas) {
+      {
         const acoes = document.createElement("div");
         acoes.className = "org__dupla-acoes";
+        // Corrigir os atletas vale sempre: o chaveamento só guarda o id da dupla.
         const editar = document.createElement("button");
         editar.type = "button";
         editar.className = "org__acao-linha";
@@ -535,32 +549,33 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
           editandoId = dupla.id;
           render();
         });
-        const rem = document.createElement("button");
-        rem.type = "button";
-        rem.className = "org__acao-linha org__remover";
-        rem.textContent = "✕";
-        rem.title = "Remover";
-        rem.setAttribute("aria-label", `Remover dupla ${rotuloDupla(dupla)}`);
-        rem.addEventListener("click", () => void remover(dupla));
-        acoes.append(editar, rem);
-        li.append(acoes);
-      } else if (!dupla.woEm) {
-        // Com o chaveamento gerado não dá para remover, mas dá para tirar a
-        // dupla da disputa (desistência/W.O.), com confirmação.
-        const acoes = document.createElement("div");
-        acoes.className = "org__dupla-acoes";
-        const botaoWo = document.createElement("button");
-        botaoWo.type = "button";
-        botaoWo.className = "org__wo-botao";
-        botaoWo.textContent = "W.O.";
-        botaoWo.title = "Marcar desistência ou W.O.";
-        botaoWo.setAttribute("aria-label", `Marcar dupla ${rotuloDupla(dupla)} como W.O.`);
-        botaoWo.addEventListener("click", () => {
-          if (ocupado) return;
-          confirmandoWoId = dupla.id;
-          render();
-        });
-        acoes.append(botaoWo);
+        acoes.append(editar);
+        if (!travadas) {
+          const rem = document.createElement("button");
+          rem.type = "button";
+          rem.className = "org__acao-linha org__remover";
+          rem.textContent = "✕";
+          rem.title = "Remover";
+          rem.setAttribute("aria-label", `Remover dupla ${rotuloDupla(dupla)}`);
+          rem.addEventListener("click", () => void remover(dupla));
+          acoes.append(rem);
+        }
+        if (travadas && !dupla.woEm) {
+          // Com o chaveamento gerado não dá para remover, mas dá para tirar a
+          // dupla da disputa (desistência/W.O.), com confirmação.
+          const botaoWo = document.createElement("button");
+          botaoWo.type = "button";
+          botaoWo.className = "org__wo-botao";
+          botaoWo.textContent = "W.O.";
+          botaoWo.title = "Marcar desistência ou W.O.";
+          botaoWo.setAttribute("aria-label", `Marcar dupla ${rotuloDupla(dupla)} como W.O.`);
+          botaoWo.addEventListener("click", () => {
+            if (ocupado) return;
+            confirmandoWoId = dupla.id;
+            render();
+          });
+          acoes.append(botaoWo);
+        }
         li.append(acoes);
       }
       lista.append(li);

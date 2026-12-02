@@ -92,11 +92,12 @@ const botao = (texto: string) =>
   qa<HTMLButtonElement>("[role=alertdialog] button").find((b) => b.textContent === texto)!;
 
 describe("botão W.O. na lista de duplas", () => {
-  it("com chaveamento gerado cada dupla ativa tem o botão W.O., sem editar nem remover", () => {
+  it("com chaveamento gerado cada dupla ativa tem W.O. e editar, mas não remover", () => {
     montar([par("1", "Ana", "Bia"), par("2", "Cris", "Duda")], chaveamento());
     expect(botoesWo()).toHaveLength(2);
     expect(botoesWo()[0].getAttribute("aria-label")).toContain("como W.O.");
-    expect(qa(".org__acao-linha")).toHaveLength(0);
+    expect(qa(".org__acao-linha")).toHaveLength(2); // só o ✎ de cada dupla
+    expect(qa(".org__remover")).toHaveLength(0);
   });
 
   it("sem chaveamento não há botão W.O. (editar e remover seguem como antes)", () => {

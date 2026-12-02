@@ -113,8 +113,8 @@ export interface BracketStore {
    */
   adicionarDuplas(ref: CategoryRef, lote: ReadonlyArray<NovaDupla>): Promise<Result<Pair[]>>;
   /**
-   * Corrige os atletas (e, opcionalmente, os vínculos) de uma dupla. Bloqueada
-   * com chaveamento gerado (EDICAO_BLOQUEADA): o chaveamento guarda os nomes.
+   * Corrige os atletas (e, opcionalmente, os vínculos) de uma dupla. Vale também
+   * com o chaveamento gerado: ele não guarda os nomes, só o id da dupla.
    * O nome interno da dupla é regenerado; o seed e a data de cadastro continuam.
    */
   editarDupla(ref: CategoryRef, duplaId: PairId, dados: EdicaoDupla): Promise<Result<Pair>>;
@@ -466,8 +466,11 @@ export function criarBracketStoreBrowser(
     },
 
     // -----------------------------------------------------------------------
-    // Editar dupla (só sem chaveamento)
+    // Editar dupla (com ou sem chaveamento gerado)
     // -----------------------------------------------------------------------
+    // O chaveamento não guarda os nomes: `carregarChaveamento` monta `duplas` a
+    // partir da tabela `duplas` e os jogos apontam só para o id. Corrigir os
+    // atletas depois do sorteio muda o que é exibido sem mexer na chave (issue #53).
     async editarDupla(
       ref: CategoryRef,
       duplaId: PairId,
@@ -477,17 +480,6 @@ export function criarBracketStoreBrowser(
       if (!atletas.ok) return atletas;
 
       const client = await obterClient();
-      try {
-        const { data, error } = await client
-          .from("chaveamentos")
-          .select("id")
-          .eq("categoria_id", ref.categoriaId)
-          .maybeSingle();
-        if (error) return erroLeitura();
-        if (data) return { ok: false, erro: { code: "EDICAO_BLOQUEADA" } };
-      } catch {
-        return erroLeitura();
-      }
 
       let outros: string[];
       try {
