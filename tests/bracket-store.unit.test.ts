@@ -532,6 +532,25 @@ describe("Bracket_Store.assinarMudancas", () => {
     expect(f.removeChannel).toHaveBeenCalledWith(f.canal);
   });
 
+  it("avisa no console quando o canal cai (sem lançar)", async () => {
+    const f = clienteRealtime("chav-1");
+    const store = criarBracketStoreBrowser(f.client);
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await store.assinarMudancas(REF, () => {});
+    const aoStatus = (f.canal.subscribe as ReturnType<typeof vi.fn>).mock.calls[0][0] as (
+      s: string,
+    ) => void;
+
+    aoStatus("SUBSCRIBED");
+    expect(aviso).not.toHaveBeenCalled();
+    aoStatus("CHANNEL_ERROR");
+    aoStatus("TIMED_OUT");
+    aoStatus("CLOSED");
+    expect(aviso).toHaveBeenCalledTimes(3);
+    aviso.mockRestore();
+  });
+
   it("sem chaveamento ainda: assina só a tabela chaveamentos", async () => {
     const f = clienteRealtime(null);
     const store = criarBracketStoreBrowser(f.client);

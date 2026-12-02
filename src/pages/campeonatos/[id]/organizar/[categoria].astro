@@ -463,6 +463,10 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
   } from "../../../../domain/bracket/matamata";
   import { abrirTelaChaveamento, type TelaChaveamento } from "../../../../components/bracket/telaChaveamento";
   import { abrirTelaJogo, type TelaJogo } from "../../../../components/bracket/telaJogo";
+  import {
+    iniciarAtualizacaoPeriodica,
+    type AtualizacaoPeriodica,
+  } from "../../../../components/bracket/atualizacaoPeriodica";
   import { registrarPlacar, atualizarPlacarAoVivo } from "../../../../domain/bracket/progression";
   import { numerarJogos } from "../../../../domain/bracket/ordenacao";
   import { colocacoesDaCategoria } from "../../../../domain/jogadores/colocacao";
@@ -503,6 +507,8 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     // atualizações do chaveamento.
     telaChaveamento: TelaChaveamento | null;
     telaJogo: TelaJogo | null;
+    // Plano B do tempo real: relê a cada 20 s enquanto há tela cheia aberta.
+    cicloTelaCheia: AtualizacaoPeriodica | null;
     // Seletores opcionais de jogador cadastrado (null = indisponível; o
     // formulário segue só com texto).
     seletor: SeletorJogadores | null;
@@ -602,6 +608,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
       recarregarDepois: false,
       telaChaveamento: null,
       telaJogo: null,
+      cicloTelaCheia: null,
       seletor: null,
       vinculos: {},
       configSalva,
@@ -742,14 +749,22 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
    * Relê só o chaveamento (sem mexer em duplas/nivelador, que podem ter edição
    * em andamento) e redesenha, preservando placares digitados e ainda não salvos.
    */
-  async function recarregarChaveamento(ctx: Ctx): Promise<void> {
+  async function recarregarChaveamento(
+    ctx: Ctx,
+    opcoes: { soSeMudou?: boolean } = {},
+  ): Promise<void> {
     if (ctx.salvando > 0) {
-      ctx.recarregarDepois = true;
+      // O polling não precisa reagendar: o próximo ciclo tenta de novo.
+      if (!opcoes.soSeMudou) ctx.recarregarDepois = true;
       return;
     }
     const res = await ctx.store.carregarChaveamento(ctx.ref);
     if (!res.ok || ctx.salvando > 0) {
-      if (ctx.salvando > 0) ctx.recarregarDepois = true;
+      if (ctx.salvando > 0 && !opcoes.soSeMudou) ctx.recarregarDepois = true;
+      return;
+    }
+    // Polling de reserva: sem mudança, não redesenha (evita piscar).
+    if (opcoes.soSeMudou && JSON.stringify(res.valor) === JSON.stringify(ctx.bracket)) {
       return;
     }
     ctx.bracket = res.valor;
@@ -1173,6 +1188,19 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
   /** "Tela cheia": o chaveamento completo, em tempo real (com lançamento de placar). */
   function ligarTelaCheia(ctx: Ctx): void {
     const categoria = ctx.secao.dataset.categoriaNome ?? "Chaveamento";
+    // Polling de reserva só enquanto houver tela cheia aberta (o websocket do
+    // realtime pode cair sem aviso). Reaproveita a releitura protegida.
+    const sincronizarCiclo = (): void => {
+      const precisa = ctx.telaChaveamento !== null || ctx.telaJogo !== null;
+      if (precisa && !ctx.cicloTelaCheia) {
+        ctx.cicloTelaCheia = iniciarAtualizacaoPeriodica({
+          recarregar: () => recarregarChaveamento(ctx, { soSeMudou: true }),
+        });
+      } else if (!precisa && ctx.cicloTelaCheia) {
+        ctx.cicloTelaCheia.parar();
+        ctx.cicloTelaCheia = null;
+      }
+    };
     const abrirJogo = (
       matchId: string,
       contexto?: { dentroDe: HTMLElement; aoFecharJogo: () => void },
@@ -1186,9 +1214,11 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
         dentroDe: contexto?.dentroDe,
         aoFechar: () => {
           ctx.telaJogo = null;
+          sincronizarCiclo();
           contexto?.aoFecharJogo();
         },
       });
+      sincronizarCiclo();
     };
     q<HTMLButtonElement>(ctx.secao, "[data-tela-cheia]")?.addEventListener("click", () => {
       if (!ctx.bracket) return;
@@ -1202,8 +1232,10 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
           abrirTelaPlacar(ctx, matchId, contexto.dentroDe),
         aoFechar: () => {
           ctx.telaChaveamento = null;
+          sincronizarCiclo();
         },
       });
+      sincronizarCiclo();
     });
   }
 

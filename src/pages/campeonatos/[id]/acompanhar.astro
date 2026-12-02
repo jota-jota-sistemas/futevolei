@@ -105,6 +105,10 @@ const categorias = campeonato.categoriasBanco;
     abrirTelaChaveamento,
     type TelaChaveamento,
   } from "../../../components/bracket/telaChaveamento";
+  import {
+    iniciarAtualizacaoPeriodica,
+    type AtualizacaoPeriodica,
+  } from "../../../components/bracket/atualizacaoPeriodica";
   import type { SupabaseClient } from "@supabase/supabase-js";
 
   const INDISPONIVEL = "Chaveamento ainda não disponível";
@@ -205,6 +209,33 @@ const categorias = campeonato.categoriasBanco;
       let atual = resultado.valor;
       let tela: TelaJogo | null = null;
       let telaBracket: TelaChaveamento | null = null;
+      let ciclo: AtualizacaoPeriodica | null = null;
+      const ref = { campeonatoId, categoriaId };
+
+      // Relê o chaveamento e redesenha tudo (página + telas cheias abertas).
+      // Usado pelo tempo real e pelo polling de reserva. Se nada mudou, não
+      // redesenha (evita piscar e perder a rolagem).
+      const reler = async (): Promise<void> => {
+        const novo = await store.carregarChaveamento(ref);
+        if (!novo.ok || novo.valor === null) return;
+        if (JSON.stringify(novo.valor) === JSON.stringify(atual)) return;
+        atual = novo.valor;
+        slot.replaceChildren(desenhar());
+        tela?.atualizar(atual);
+        telaBracket?.atualizar(atual);
+      };
+
+      // Plano B do tempo real: com uma tela cheia aberta, relê a cada 20 s e
+      // ao voltar ao primeiro plano (o websocket pode cair sem aviso).
+      const sincronizarCiclo = (): void => {
+        const precisa = tela !== null || telaBracket !== null;
+        if (precisa && !ciclo) {
+          ciclo = iniciarAtualizacaoPeriodica({ recarregar: reler });
+        } else if (!precisa && ciclo) {
+          ciclo.parar();
+          ciclo = null;
+        }
+      };
 
       // Abre a tela cheia de um jogo. Quando vem do chaveamento em tela cheia,
       // abre DENTRO dele (senão o navegador a esconderia).
@@ -220,9 +251,11 @@ const categorias = campeonato.categoriasBanco;
           dentroDe: contexto?.dentroDe,
           aoFechar: () => {
             tela = null;
+            sincronizarCiclo();
             contexto?.aoFecharJogo();
           },
         });
+        sincronizarCiclo();
       };
 
       const desenhar = (): HTMLElement =>
@@ -242,8 +275,10 @@ const categorias = campeonato.categoriasBanco;
             aoAbrirJogo: abrirJogo,
             aoFechar: () => {
               telaBracket = null;
+              sincronizarCiclo();
             },
           });
+          sincronizarCiclo();
         });
       }
 
@@ -253,18 +288,10 @@ const categorias = campeonato.categoriasBanco;
 
       // 4) Tempo real: quando alguém registra um placar, relê e redesenha.
       //    Os eventos vêm em rajada (vários jogos de uma vez), então agrupa.
-      const ref = { campeonatoId, categoriaId };
       let timer: ReturnType<typeof setTimeout> | undefined;
       void store.assinarMudancas(ref, () => {
         clearTimeout(timer);
-        timer = setTimeout(async () => {
-          const novo = await store.carregarChaveamento(ref);
-          if (!novo.ok || novo.valor === null) return;
-          atual = novo.valor;
-          slot.replaceChildren(desenhar());
-          tela?.atualizar(atual);
-          telaBracket?.atualizar(atual);
-        }, 300);
+        timer = setTimeout(() => void reler(), 300);
       });
     } catch {
       // Qualquer exceção inesperada nesta categoria é contida aqui: o
