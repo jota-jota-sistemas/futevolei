@@ -24,6 +24,7 @@
 // de mata-mata, o mata-mata continua a contagem depois do último jogo de grupo.
 
 import type { Bracket, Match, PairId } from "./types";
+import { ehTerceiroLugar } from "./terceiro";
 
 /** Ordem canônica de desempate entre sides (estável e determinística). */
 const ORDEM_SIDE: Record<Match["side"], number> = {
@@ -56,6 +57,8 @@ function compararEstavel(a: Match, b: Match): number {
   const sb = ORDEM_SIDE[b.side];
   if (sa !== sb) return sa - sb;
   if (a.rodada !== b.rodada) return a.rodada - b.rodada;
+  // A disputa de terceiro lugar é jogada antes da final (issue #55).
+  if (ehTerceiroLugar(a) !== ehTerceiroLugar(b)) return ehTerceiroLugar(a) ? -1 : 1;
   if (a.ordem !== b.ordem) return a.ordem - b.ordem;
   return a.id.localeCompare(b.id);
 }

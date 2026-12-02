@@ -34,7 +34,8 @@ describe("chaveamento com dupla em W.O.", () => {
     const view = renderBracketClient(comWo());
     const nomes = Array.from(view.querySelectorAll(".match-card__dupla")).map((e) => e.textContent);
     expect(nomes.some((n) => n?.includes("(W.O.)"))).toBe(true);
-    expect(nomes.filter((n) => n?.includes("(W.O.)"))).toHaveLength(1); // a d1 só aparece no jogo da 1ª rodada
+    // a d1 aparece na semifinal e, como perdedora, na disputa de 3º (ainda sem adversária)
+    expect(nomes.filter((n) => n?.includes("(W.O.)"))).toHaveLength(2);
     const selos = Array.from(view.querySelectorAll(".match-card__estado--wo"));
     expect(selos).toHaveLength(1);
     expect(selos[0].textContent).toBe("W.O.");

@@ -18,6 +18,17 @@ export function colocacoesDaCategoria(bracket: Bracket): Record<PairId, number |
   return Object.fromEntries(bracket.duplas.map((d) => [d.id, porDupla.get(d.id) ?? null]));
 }
 
+/**
+ * As colocações de `antes` e `depois` diferem? Serve para decidir se é preciso
+ * regravá-las: decidir a disputa de terceiro lugar muda a 3ª e a 4ª posições sem
+ * mudar a campeã.
+ */
+export function colocacoesMudaram(antes: Bracket, depois: Bracket): boolean {
+  return (
+    JSON.stringify(colocacoesDaCategoria(antes)) !== JSON.stringify(colocacoesDaCategoria(depois))
+  );
+}
+
 /** Resumo de um jogador em UM nível. */
 export interface ResumoNivel {
   /** "Estreante Masculino", "Amador Feminino", "Misto" (sem nível), "Outros". */

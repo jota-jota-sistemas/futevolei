@@ -46,24 +46,48 @@ describe("ranking final", () => {
     expect(rankingFinal(parcial)).toBeNull();
   });
 
-  it("eliminação simples: campeã, vice, depois semifinalistas (vitórias e pontos desempatam)", () => {
+  it("eliminação simples: campeã, vice, 3ª e 4ª (pela disputa de terceiro lugar)", () => {
     const fim = jogarTudo(gerar(4, { formato: "eliminação simples" }));
     const rk = rankingFinal(fim)!;
     expect(rk).toHaveLength(4);
     expect(rk[0]).toMatchObject({ posicao: 1, etapa: "Campeã" });
     expect(rk[1]).toMatchObject({ posicao: 2, etapa: "Vice-campeã" });
     expect(rk[0].pairId).toBe(fim.campeaId);
-    // Os dois eliminados na semifinal: cada um tem 0 vitórias, 10 pontos => dividem o 3º lugar.
-    expect(rk[2]).toMatchObject({ posicao: 3, etapa: "Eliminada na semifinal", vitorias: 0, pontosPro: 10 });
-    expect(rk[3].posicao).toBe(3);
+    // A disputa de 3º (lado A vence por 15 x 10) separa os dois eliminados nas semifinais.
+    const terceiro = fim.matches.find((m) => m.id === "terceiro-lugar")!;
+    expect(rk[2]).toMatchObject({ posicao: 3, etapa: "Terceira colocada", pairId: terceiro.vencedorId });
+    expect(rk[3]).toMatchObject({ posicao: 4, etapa: "Quarta colocada" });
+    expect(rk[3].pairId).not.toBe(terceiro.vencedorId);
+    // O jogo de 3º conta como jogo disputado: vitória e pontos.
+    expect(rk[2]).toMatchObject({ vitorias: 1, pontosPro: 10 + 15 });
+    expect(rk[3]).toMatchObject({ vitorias: 0, pontosPro: 10 + 10 });
+  });
+  it("terceiro lugar ainda não decidido: os dois perdedores de semifinal seguem empatados em 3º", () => {
+    const quase = jogarTudo(gerar(4, { formato: "eliminação simples" }), (m) => m.id !== "terceiro-lugar");
+    expect(quase.campeaId).not.toBeNull(); // a final não depende dele
+    const rk = rankingFinal(quase)!;
+    expect(rk.map((l) => l.posicao)).toEqual([1, 2, 3, 3]);
+    expect(rk[2].etapa).toBe("Eliminada na semifinal");
+    expect(rk[3].etapa).toBe("Eliminada na semifinal");
+  });
+  it("chave gerada antes da disputa de 3º (sem o jogo) continua com o empate em 3º", () => {
+    const fim = jogarTudo(gerar(4, { formato: "eliminação simples" }));
+    const semDisputa: Bracket = {
+      ...fim,
+      matches: fim.matches
+        .filter((m) => m.id !== "terceiro-lugar")
+        .map(({ encaminhaPerdedorPara: _e, ...m }) => ({ ...m }) as Bracket["matches"][number]),
+    };
+    expect(rankingFinal(semDisputa)!.map((l) => l.posicao)).toEqual([1, 2, 3, 3]);
   });
 
   it("critério 1 vale mais que vitórias: quem foi mais longe fica na frente", () => {
     const fim = jogarTudo(gerar(8, { formato: "eliminação simples" }));
     const rk = rankingFinal(fim)!;
     const fases = rk.map((l) => l.etapa);
-    expect(fases.indexOf("Eliminada na semifinal")).toBeLessThan(fases.indexOf("Eliminada nas quartas de final"));
-    expect(rk.map((l) => l.posicao)).toEqual([1, 2, 3, 3, 5, 5, 5, 5]);
+    expect(fases.indexOf("Terceira colocada")).toBeLessThan(fases.indexOf("Eliminada nas quartas de final"));
+    expect(fases.indexOf("Quarta colocada")).toBeLessThan(fases.indexOf("Eliminada nas quartas de final"));
+    expect(rk.map((l) => l.posicao)).toEqual([1, 2, 3, 4, 5, 5, 5, 5]);
   });
 
   it("dupla eliminação: campeã, vice (perdeu a grande final) e depois pela chave de perdedores", () => {
@@ -74,9 +98,9 @@ describe("ranking final", () => {
     expect(new Set(rk.map((l) => l.pairId)).size).toBe(6);
     expect(rk[0]).toMatchObject({ posicao: 1, etapa: "Campeã", pairId: fim.campeaId });
     expect(rk[1]).toMatchObject({ posicao: 2, etapa: "Vice-campeã" });
-    // 6 duplas têm semifinais cruzadas: os dois eliminados nelas dividem o 3º lugar.
-    expect(rk[2]).toMatchObject({ posicao: 3, etapa: "Eliminada na semifinal" });
-    expect(rk[3]).toMatchObject({ posicao: 3, etapa: "Eliminada na semifinal" });
+    // 6 duplas têm semifinais cruzadas: os dois eliminados nelas disputam o 3º lugar.
+    expect(rk[2]).toMatchObject({ posicao: 3, etapa: "Terceira colocada" });
+    expect(rk[3]).toMatchObject({ posicao: 4, etapa: "Quarta colocada" });
     expect(rk[4].etapa).toMatch(/chave de perdedores/);
     // Posições nunca diminuem ao longo da lista.
     for (let i = 1; i < rk.length; i++) expect(rk[i].posicao).toBeGreaterThanOrEqual(rk[i - 1].posicao);

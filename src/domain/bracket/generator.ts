@@ -41,6 +41,7 @@ import type {
   Participant,
 } from "./types";
 import { validarNumeroDeGrupos } from "./config";
+import { ID_TERCEIRO_LUGAR } from "./terceiro";
 
 const LIMITE_MINIMO_DUPLAS = 2; // R4.3
 const LIMITE_MAXIMO_DUPLAS = 128; // R4.4
@@ -137,6 +138,30 @@ function participante(pairId: PairId): Participant {
   return { pairId };
 }
 
+/**
+ * Jogo de terceiro lugar: no mesmo lado e rodada da final, na posição seguinte.
+ * Os slots começam indefinidos; recebem os perdedores das semifinais.
+ */
+function jogoTerceiroLugar(
+  side: "upper" | "grande-final",
+  rodadaDaFinal: number,
+  indef: () => Participant,
+): Match {
+  return {
+    id: ID_TERCEIRO_LUGAR,
+    side,
+    rodada: rodadaDaFinal,
+    ordem: 1,
+    a: indef(),
+    b: indef(),
+    vencedorId: null,
+    registradoEm: null,
+    ordemDisputa: null,
+    placarA: null,
+    placarB: null,
+  };
+}
+
 /** Participante "bye". */
 function byeParticipante(): Participant {
   return { pairId: null, bye: true };
@@ -167,10 +192,11 @@ function indefinido(): Participant {
  *    últimas rodadas da lower.
  *
  * Jogos decisivos (R4.7), até 4 posições: exatamente 2M−2 = (M−1) na upper +
- * (M−2) na lower + 1 na grande final. Com semifinais cruzadas (8+ posições) o
- * total é 2M−3: some a final da upper e as duas últimas da lower (−3) e entram
- * as 2 semifinais (+2). Jogos cujo confronto é dupla×bye NÃO são decisivos e
- * não entram nessa contagem.
+ * (M−2) na lower + 1 na grande final. Com semifinais cruzadas (8+ posições)
+ * some a final da upper e as duas últimas da lower (−3) e entram as 2
+ * semifinais (+2) e a disputa de terceiro lugar (+1): o total volta a ser 2M−2.
+ * Jogos cujo confronto é dupla×bye NÃO são decisivos e não entram nessa
+ * contagem.
  */
 function gerarDuplaEliminacao(input: GeneratorInput): GeneratorResult {
   const m = input.duplas.length;
@@ -390,7 +416,11 @@ function gerarDuplaEliminacao(input: GeneratorInput): GeneratorResult {
     p1.avancaVencedorPara = { matchId: semiB.id, slot: "b" };
     semiA.avancaVencedorPara = { matchId: final.id, slot: "a" };
     semiB.avancaVencedorPara = { matchId: final.id, slot: "b" };
-    jogosFinais.push(semiA, semiB, final);
+    // Disputa de terceiro lugar: os perdedores das duas semifinais (issue #55).
+    const terceiro = jogoTerceiroLugar("grande-final", final.rodada, indefinido);
+    semiA.encaminhaPerdedorPara = { matchId: terceiro.id, slot: "a" };
+    semiB.encaminhaPerdedorPara = { matchId: terceiro.id, slot: "b" };
+    jogosFinais.push(semiA, semiB, final, terceiro);
   } else {
     const grandeFinal = novoJogoFinal(1, 0);
     // Campeão da upper → slot "a" da grande final.
@@ -474,7 +504,9 @@ function gerarDuplaEliminacao(input: GeneratorInput): GeneratorResult {
  *
  * Estruturalmente é a CHAVE DE VENCEDORES (side "upper") da dupla eliminação,
  * porém SEM chave de perdedores e SEM grande final: quem perde é eliminado
- * (o perdedor NÃO é encaminhado a lugar nenhum — não há `encaminhaPerdedorPara`).
+ * (o perdedor NÃO é encaminhado à chave de perdedores). A única exceção são as
+ * duas semifinais, cujos perdedores vão para a DISPUTA DE TERCEIRO LUGAR
+ * (`encaminhaPerdedorPara` → jogo `terceiro-lugar`, issue #55).
  * O vencedor do único jogo da última rodada da upper (a final) é o campeão —
  * definido na progressão (ver progression.ts), não aqui.
  *
@@ -483,7 +515,8 @@ function gerarDuplaEliminacao(input: GeneratorInput): GeneratorResult {
  *  - cada dupla aparece uma vez na 1ª rodada (R4.5);
  *  - byes = S − N atribuídos às melhores cabeças, que avançam automaticamente (R4.6);
  *  - cabeças 1 e 2 em metades opostas, só se cruzam na final (R3.7);
- *  - exatamente N − 1 jogos decisivos (todos os jogos com os dois lados reais).
+ *  - N − 1 jogos decisivos na chave (todos os jogos com os dois lados reais), mais
+ *    a disputa de terceiro lugar a partir de 4 duplas.
  */
 function gerarEliminacaoSimples(input: GeneratorInput): GeneratorResult {
   const n = input.duplas.length;
@@ -559,6 +592,17 @@ function gerarEliminacaoSimples(input: GeneratorInput): GeneratorResult {
   }
 
   const todosOsJogos: Match[] = porRodada.flat();
+
+  // Disputa de terceiro lugar (issue #55): os perdedores das duas semifinais. Só
+  // há semifinais com 4 ou mais posições; com 3 duplas, o perdedor de uma das
+  // semifinais é um bye e o outro perdedor fica com o 3º por walkover.
+  if (rodadas >= 2) {
+    const semifinais = porRodada[rodadas - 2];
+    const terceiro = jogoTerceiroLugar("upper", rodadas, indefinido);
+    semifinais[0].encaminhaPerdedorPara = { matchId: terceiro.id, slot: "a" };
+    semifinais[1].encaminhaPerdedorPara = { matchId: terceiro.id, slot: "b" };
+    todosOsJogos.push(terceiro);
+  }
 
   // Propaga byes e resolve os walkovers da 1ª rodada (dupla real avança). Como
   // não há lower nem encaminhamento de perdedor, essas passagens só atuam sobre

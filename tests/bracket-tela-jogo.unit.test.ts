@@ -66,7 +66,11 @@ describe("tela cheia do jogo", () => {
     // Todo jogo do mata-mata já nasce numerado, então o destino tem número.
     const destino = b.matches.find((m) => m.id === jogo.avancaVencedorPara?.matchId)!;
     expect(destino.ordemDisputa).not.toBeNull();
-    expect(texto(".tela-jogo__rodape")).toBe(`O vencedor segue para o Jogo ${destino.ordemDisputa}`);
+    // semifinal: o perdedor ainda disputa o 3º lugar
+    expect(jogo.encaminhaPerdedorPara?.matchId).toBe("terceiro-lugar");
+    expect(texto(".tela-jogo__rodape")).toBe(
+      `O vencedor segue para o Jogo ${destino.ordemDisputa}. O perdedor disputa o 3º lugar`,
+    );
   });
 
   it("fecha pelo botão e pelo Esc, avisando quem abriu", () => {
