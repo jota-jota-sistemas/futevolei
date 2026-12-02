@@ -7,6 +7,7 @@ import type { Bracket, Match, Pair, DomainError } from "./types";
 import { posicionarClassificadosNoMataMata, type ClassificadoDoGrupo } from "./generator";
 import { selecionarClassificados } from "./standings";
 import { numerarJogos } from "./ordenacao";
+import { aplicarWOsPendentes } from "./wo";
 import { rotuloDupla } from "../pairs/nome";
 
 const ehJogoReal = (m: Match): boolean => !m.a.bye && !m.b.bye;
@@ -55,8 +56,11 @@ export type PreparoMataMata =
 /**
  * Monta o chaveamento COMBINADO (jogos de grupo com os resultados + mata-mata dos
  * classificados) e a lista dos primeiros cruzamentos, sem gravar nada.
+ *
+ * `agora` (ISO, injetado) é usado só para registrar os jogos decididos por W.O.
+ * quando há duplas em W.O. entre as classificadas.
  */
-export function prepararMataMata(bracket: Bracket): PreparoMataMata {
+export function prepararMataMata(bracket: Bracket, agora?: string): PreparoMataMata {
   const pendentes = jogosPendentesDosGrupos(bracket);
   if (bracket.formato !== "fase de grupos" || pendentes.length > 0) {
     return { tipo: "incompleto", pendentes };
@@ -83,11 +87,17 @@ export function prepararMataMata(bracket: Bracket): PreparoMataMata {
   for (const d of bracket.duplas) duplas.set(d.id, d);
   for (const d of pos.bracket.duplas) duplas.set(d.id, { ...d });
 
-  const combinado: Bracket = numerarJogos({
+  const numerado: Bracket = numerarJogos({
     ...bracket,
     duplas: Array.from(duplas.values()),
     matches: [...jogosGrupo, ...jogosMata],
   });
+  // Dupla em W.O. que se classificou perde a estreia (issue #62). Só roda quando
+  // quem chama injeta `agora`; sem duplas em W.O. a chave sai como estava.
+  const combinado: Bracket =
+    agora !== undefined && numerado.duplas.some((d) => !!d.woEm)
+      ? aplicarWOsPendentes(numerado, agora)
+      : numerado;
 
   const nome = (id: string | null): string => {
     const d = id ? duplas.get(id) : undefined;

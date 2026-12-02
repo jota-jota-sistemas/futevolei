@@ -945,7 +945,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     const erro = q<HTMLElement>(ctx.secao, "[data-erro-gerar]");
     limparErro(erro);
     if (!ctx.bracket) return;
-    const prep: PreparoMataMata = prepararMataMata(ctx.bracket);
+    const prep: PreparoMataMata = prepararMataMata(ctx.bracket, new Date().toISOString());
     if (prep.tipo === "incompleto") {
       setTexto(erro, `${descreverFaltantes(prep.pendentes) || "A fase de grupos ainda não está completa"}.`);
       return;
