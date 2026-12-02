@@ -20,6 +20,11 @@ export interface Pair {
   atletaB: string; // 1..80
   seed: number; // 1..N consecutivo (padrão: alfabético — R3.4)
   criadoEm: string; // ISO; desempate de ordenação (R1.7) e de criação
+  /**
+   * Quando a dupla saiu do campeonato por desistência/W.O. (ISO). Ausente ou
+   * `null` = segue na disputa. A dupla continua no chaveamento, só marcada.
+   */
+  woEm?: string | null;
 }
 
 export interface BracketConfig {
@@ -57,6 +62,11 @@ export interface Match {
    */
   placarA: number | null;
   placarB: number | null;
+  /**
+   * `true` quando o jogo foi decidido por W.O. (uma das duplas saiu do
+   * campeonato). Ausente = jogo normal. Não conta como vitória disputada.
+   */
+  wo?: boolean;
   grupoId?: GroupId; // quando side === "grupo"
   // Ligações de avanço (quem herda os slots deste jogo):
   avancaVencedorPara?: { matchId: MatchId; slot: "a" | "b" };
@@ -112,5 +122,8 @@ export type DomainError =
   | { code: "PLACAR_INVALIDO" } // placar não inteiro ou negativo
   | { code: "PLACAR_EMPATE" } // placares iguais (não há empate)
   | { code: "JOGO_ENCERRADO" } // placar ao vivo em jogo já encerrado
+  | { code: "WO_BLOQUEADO" } // W.O. sem chaveamento ou com campeonato finalizado
+  | { code: "DUPLA_JA_EM_WO" } // a dupla já está marcada como W.O.
+  | { code: "DUPLA_NAO_ENCONTRADA" } // dupla fora do chaveamento
   | { code: "FALHA_PERSISTENCIA" } // R7.2
   | { code: "FALHA_LEITURA" }; // R7.6

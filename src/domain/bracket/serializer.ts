@@ -28,6 +28,7 @@
 // "presente":
 //
 //   - `Participant.bye`              — `true` quando é um bye; ausente caso contrário.
+//   - `Match.wo` e `Pair.woEm`      — presentes só após um W.O.
 //   - `Match.grupoId`               — presente só quando `side === "grupo"`.
 //   - `Match.avancaVencedorPara`    — ligação de avanço do vencedor.
 //   - `Match.encaminhaPerdedorPara` — ligação do perdedor (só upper → lower).
@@ -80,6 +81,7 @@ export interface MatchJson {
   placarA: number | null;
   placarB: number | null;
   // Campos opcionais: presentes apenas quando existirem no match de origem.
+  wo?: boolean;
   grupoId?: GroupId;
   avancaVencedorPara?: AvancoJson;
   encaminhaPerdedorPara?: AvancoJson;
@@ -99,6 +101,8 @@ export interface PairJson {
   atletaB: string;
   seed: number;
   criadoEm: string;
+  // Presente só quando a dupla saiu por W.O.
+  woEm?: string | null;
 }
 
 export interface BracketConfigJson {
@@ -160,7 +164,7 @@ function serializarConfig(config: BracketConfig): BracketConfigJson {
 }
 
 function serializarPair(pair: Pair): PairJson {
-  return {
+  const json: PairJson = {
     id: pair.id,
     nomeDupla: pair.nomeDupla,
     atletaA: pair.atletaA,
@@ -168,6 +172,10 @@ function serializarPair(pair: Pair): PairJson {
     seed: pair.seed,
     criadoEm: pair.criadoEm,
   };
+  if (pair.woEm !== undefined) {
+    json.woEm = pair.woEm;
+  }
+  return json;
 }
 
 function serializarGroup(group: Group): GroupJson {
@@ -203,6 +211,9 @@ function serializarMatch(match: Match): MatchJson {
     placarA: match.placarA,
     placarB: match.placarB,
   };
+  if (match.wo !== undefined) {
+    json.wo = match.wo;
+  }
   if (match.grupoId !== undefined) {
     json.grupoId = match.grupoId;
   }
@@ -258,7 +269,7 @@ function desserializarConfig(json: BracketConfigJson): BracketConfig {
 }
 
 function desserializarPair(json: PairJson): Pair {
-  return {
+  const pair: Pair = {
     id: json.id,
     nomeDupla: json.nomeDupla,
     atletaA: json.atletaA,
@@ -266,6 +277,10 @@ function desserializarPair(json: PairJson): Pair {
     seed: json.seed,
     criadoEm: json.criadoEm,
   };
+  if (json.woEm !== undefined) {
+    pair.woEm = json.woEm;
+  }
+  return pair;
 }
 
 function desserializarGroup(json: GroupJson): Group {
@@ -299,6 +314,9 @@ function desserializarMatch(json: MatchJson): Match {
     placarA: json.placarA ?? null,
     placarB: json.placarB ?? null,
   };
+  if (json.wo !== undefined) {
+    match.wo = json.wo;
+  }
   if (json.grupoId !== undefined) {
     match.grupoId = json.grupoId;
   }

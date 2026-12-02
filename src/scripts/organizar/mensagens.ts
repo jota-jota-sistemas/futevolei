@@ -45,6 +45,12 @@ export function mensagemErro(erro: DomainError): string {
       return "Não há empate: um dos placares deve ser maior.";
     case "JOGO_ENCERRADO":
       return "Este jogo já foi encerrado.";
+    case "WO_BLOQUEADO":
+      return "Não é possível marcar W.O. sem chaveamento gerado ou com o campeonato finalizado.";
+    case "DUPLA_JA_EM_WO":
+      return "Esta dupla já está marcada como W.O.";
+    case "DUPLA_NAO_ENCONTRADA":
+      return "Dupla não encontrada neste chaveamento.";
     case "FALHA_PERSISTENCIA":
       return "Falha ao salvar. Tente novamente em instantes.";
     case "FALHA_LEITURA":

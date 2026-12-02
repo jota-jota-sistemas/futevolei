@@ -66,6 +66,8 @@ export interface DuplaRow {
    */
   jogador_a_id?: string | null;
   jogador_b_id?: string | null;
+  /** ISO de quando a dupla saiu por desistência/W.O.; ausente/`null` = segue na disputa. */
+  wo_em?: string | null;
 }
 
 /** Linha da tabela `chaveamentos`. */
@@ -119,6 +121,8 @@ export interface JogoRow {
   /** Placar da partida (pontos de a e de b); `null` se ainda não disputada. */
   placar_a: number | null;
   placar_b: number | null;
+  /** `true` quando o jogo foi decidido por W.O. Ausente em bancos sem a coluna. */
+  wo?: boolean | null;
   avanca_vencedor_para: string | null;
   avanca_vencedor_slot: JogoSlot | null;
   encaminha_perdedor_para: string | null;
@@ -202,7 +206,7 @@ function comoSide(valor: string): BracketSide {
 
 /** Converte uma linha de `duplas` em `Pair`. */
 export function duplaRowParaPair(row: DuplaRow): Pair {
-  return {
+  const pair: Pair = {
     id: row.id,
     nomeDupla: row.nome_dupla,
     atletaA: row.atleta_a,
@@ -213,6 +217,11 @@ export function duplaRowParaPair(row: DuplaRow): Pair {
     seed: row.seed ?? 0,
     criadoEm: row.criado_em,
   };
+  // Só define `woEm` quando a dupla saiu (ausência = segue na disputa).
+  if (typeof row.wo_em === "string" && row.wo_em !== "") {
+    pair.woEm = row.wo_em;
+  }
+  return pair;
 }
 
 /**
@@ -247,6 +256,11 @@ export function jogoRowParaMatch(row: JogoRow): Match {
     placarA: row.placar_a ?? null,
     placarB: row.placar_b ?? null,
   };
+
+  // `wo` só quando o jogo foi decidido por W.O. (ausência = jogo normal).
+  if (row.wo === true) {
+    match.wo = true;
+  }
 
   // `grupoId` só quando side === "grupo".
   if (match.side === "grupo" && row.grupo_id !== null) {
@@ -572,6 +586,7 @@ export function matchParaJogoRow(match: Match, chaveamentoId: string): JogoRow {
     ordem_disputa: match.ordemDisputa,
     placar_a: match.placarA,
     placar_b: match.placarB,
+    wo: match.wo === true,
     avanca_vencedor_para: match.avancaVencedorPara
       ? pref(match.avancaVencedorPara.matchId)
       : null,
@@ -597,5 +612,6 @@ export function pairParaDuplaRow(pair: Pair, categoriaId: string): DuplaRow {
     atleta_b: pair.atletaB,
     seed: pair.seed,
     criado_em: pair.criadoEm,
+    ...(pair.woEm ? { wo_em: pair.woEm } : {}),
   };
 }
