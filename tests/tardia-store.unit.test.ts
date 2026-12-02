@@ -63,6 +63,12 @@ class Mock {
           delete: vi.fn(() => ((c.op = "delete"), (mutou = true), b)),
           eq: vi.fn((col: string, val: unknown) => (c.eq.push([col, val]), b)),
           in: vi.fn((col: string, val: unknown) => (c.in.push([col, val]), b)),
+          single: vi.fn(() => {
+            self.chamadas.push(c);
+            const r = resolver();
+            const data = Array.isArray(r.data) ? (r.data[0] ?? null) : (r.data ?? null);
+            return Promise.resolve({ data, error: r.error ?? null });
+          }),
           maybeSingle: vi.fn(() => {
             self.chamadas.push(c);
             const r = resolver();
@@ -110,12 +116,19 @@ function bancoCom(b: Bracket, status = "em_andamento", extras: Pair[] = []): Moc
       data: [...b.duplas, ...extras].map((d) => pairParaDuplaRow(d, REF.categoriaId)),
     })
     .responder("grupos", "select", { data: linhas.grupos })
+    .responder("grupo_duplas", "select", { data: linhas.grupoDuplas })
     .responder("jogos", "select", { data: linhas.jogos })
     .responder("duplas", "insert", { data: null })
     .responder("duplas", "update", { data: [{ id: "x" }] })
     .responder("duplas", "delete", { data: null })
     .responder("jogos", "upsert", { data: null })
-    .responder("chaveamentos", "update", { data: null });
+    .responder("chaveamentos", "update", { data: null })
+    .responder("chaveamentos", "upsert", { data: { id: "chav-1" } })
+    .responder("jogos", "delete", { data: null })
+    .responder("jogos", "insert", { data: null })
+    .responder("grupos", "delete", { data: null })
+    .responder("grupos", "insert", { data: null })
+    .responder("grupo_duplas", "insert", { data: null });
 }
 
 const nova = (a: string, b: string): NovaDupla => ({ nomeDupla: `${a} & ${b} nova`, atletaA: a, atletaB: b });
@@ -253,5 +266,131 @@ describe("incluirDuplasTardias", () => {
     const m = bancoCom(sorteio(6)).responder("chaveamentos", "select", { data: null, error: { message: "boom" } });
     expect(await inclui(m, [nova("Ana", "Bia")])).toEqual({ ok: false, erro: { code: "FALHA_LEITURA" } });
     expect(m.de("duplas", "insert")).toHaveLength(0);
+  });
+});
+
+
+// ---------------------------------------------------------------------------
+// Chave que muda de tamanho / perde resultados (com confirmação)
+// ---------------------------------------------------------------------------
+
+describe("incluirDuplasTardias: gerar a chave de novo", () => {
+  it("chave cheia com permitirMudarEstrutura: regrava o chaveamento inteiro", async () => {
+    const m = bancoCom(sorteio(8));
+    const r = await inclui(m, [nova("Ana", "Bia")], { permitirMudarEstrutura: true });
+    if (!r.ok) throw new Error(r.erro.code);
+    expect(r.valor.estruturaMudou).toBe(true);
+    expect(r.valor.bracket.duplas).toHaveLength(9);
+    // regravou: upsert do chaveamento, delete e insert dos jogos
+    expect(m.de("chaveamentos", "upsert")).toHaveLength(1);
+    expect(m.de("jogos", "delete")).toHaveLength(1);
+    expect(m.de("jogos", "insert")).toHaveLength(1);
+    expect(m.de("jogos", "upsert")).toHaveLength(0);
+    const jogos = m.de("jogos", "insert")[0].args[0] as unknown[];
+    expect(jogos).toHaveLength(r.valor.bracket.matches.length);
+    expect(m.de("duplas", "delete")).toHaveLength(0); // nada a desfazer
+  });
+
+  it("resultado que se perde só vale com permitirPerdas, e devolve a lista", async () => {
+    let b = sorteio(6);
+    for (let i = 0; i < 4; i++) {
+      const j = b.matches.find((x) => x.vencedorId === null && x.a.pairId && x.b.pairId && !x.a.bye && !x.b.bye)!;
+      const reg = registrarPlacar(b, j.id, 15, 10, `2026-03-01T10:0${i}:00.000Z`);
+      if (!reg.ok) throw new Error("falha");
+      b = numerarJogos(reg.bracket);
+    }
+    const m = bancoCom(b);
+    const r = await inclui(m, [nova("Ana", "Bia")], { permitirPerdas: true });
+    if (!r.ok) throw new Error(r.erro.code);
+    expect(r.valor.perdidos.length).toBeGreaterThan(0);
+    expect(r.valor.estruturaMudou).toBe(false);
+    // mesma estrutura: só os jogos alterados
+    expect(m.de("jogos", "upsert")).toHaveLength(1);
+    expect(m.de("jogos", "delete")).toHaveLength(0);
+  });
+
+  it("maxPerdas: se apareceu resultado novo depois da prévia, recusa e desfaz a dupla", async () => {
+    let b = sorteio(6);
+    for (let i = 0; i < 4; i++) {
+      const j = b.matches.find((x) => x.vencedorId === null && x.a.pairId && x.b.pairId && !x.a.bye && !x.b.bye)!;
+      const reg = registrarPlacar(b, j.id, 15, 10, `2026-03-01T10:0${i}:00.000Z`);
+      if (!reg.ok) throw new Error("falha");
+      b = numerarJogos(reg.bracket);
+    }
+    const m = bancoCom(b);
+    const r = await inclui(m, [nova("Ana", "Bia")], { permitirPerdas: true, maxPerdas: 0 });
+    expect(r).toEqual({ ok: false, erro: { code: "TARDIA_PERDERIA_RESULTADOS" } });
+    expect(m.de("duplas", "delete")).toHaveLength(1);
+    expect(m.de("jogos", "upsert")).toHaveLength(0);
+    expect(m.de("jogos", "insert")).toHaveLength(0);
+  });
+
+  it("se a regeração cai no meio, tenta restaurar a chave anterior e desfaz a dupla", async () => {
+    const m = bancoCom(sorteio(8)).responder("jogos", "insert", { data: null, error: { message: "boom" } });
+    const r = await inclui(m, [nova("Ana", "Bia")], { permitirMudarEstrutura: true });
+    expect(r).toEqual({ ok: false, erro: { code: "FALHA_PERSISTENCIA" } });
+    // duas tentativas de gravar o chaveamento: a nova e a restauração da anterior
+    expect(m.de("chaveamentos", "upsert")).toHaveLength(2);
+    expect(m.de("duplas", "delete")).toHaveLength(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Fase de grupos
+// ---------------------------------------------------------------------------
+
+function gruposSorteados(n: number, g: number): Bracket {
+  const r = gerarChaveamento({
+    duplas: duplas(n),
+    config: { formato: "fase de grupos", numeroDeGrupos: g, classificadosPorGrupo: 2 },
+  });
+  if (!r.ok) throw new Error(r.erro.code);
+  const b = numerarJogos({ ...r.bracket, campeonatoId: REF.campeonatoId, categoriaId: REF.categoriaId });
+  return { ...b, duplas: b.duplas.map((d) => ({ ...d, seed: 0 })) };
+}
+
+describe("incluirDuplasTardias: fase de grupos", () => {
+  it("grava a entrada no grupo e só os jogos novos, sem apagar nada", async () => {
+    const m = bancoCom(gruposSorteados(7, 2));
+    const r = await inclui(m, [nova("Ana", "Bia")]);
+    if (!r.ok) throw new Error(r.erro.code);
+    const criada = r.valor.incluidas[0].id;
+
+    const entradas = m.de("grupo_duplas", "insert");
+    expect(entradas).toHaveLength(1);
+    expect(entradas[0].args[0]).toEqual([{ grupo_id: "chav-1::grupo-0", dupla_id: criada }]);
+
+    const jogos = m.de("jogos", "upsert")[0].args[0] as { id: string }[];
+    expect(jogos).toHaveLength(3); // só os 3 jogos novos
+    expect(jogos.every((j) => j.id.startsWith("chav-1::grupo-0-"))).toBe(true);
+    expect(m.de("jogos", "delete")).toHaveLength(0);
+    expect(m.de("grupos", "delete")).toHaveLength(0);
+    expect(m.de("duplas", "update")[0].args[0]).toEqual({ seed: 8 });
+    expect(r.valor.bracket.grupos[0].duplas).toContain(criada);
+  });
+
+  it("falha ao gravar o grupo: desfaz a dupla e não grava jogos", async () => {
+    const m = bancoCom(gruposSorteados(7, 2)).responder("grupo_duplas", "insert", {
+      data: null,
+      error: { message: "boom" },
+    });
+    expect(await inclui(m, [nova("Ana", "Bia")])).toEqual({ ok: false, erro: { code: "FALHA_PERSISTENCIA" } });
+    expect(m.de("duplas", "delete")).toHaveLength(1);
+    expect(m.de("jogos", "upsert")).toHaveLength(0);
+  });
+
+  it("falha ao gravar os jogos novos: desfaz a dupla (a linha do grupo cai em cascata)", async () => {
+    const m = bancoCom(gruposSorteados(7, 2)).responder("jogos", "upsert", { data: null, error: { message: "boom" } });
+    expect(await inclui(m, [nova("Ana", "Bia")])).toEqual({ ok: false, erro: { code: "FALHA_PERSISTENCIA" } });
+    expect(m.de("duplas", "delete")).toHaveLength(1);
+  });
+
+  it("incluir só as que estavam fora do grupo: não cria dupla, grava a entrada", async () => {
+    const orfa: Pair = { ...duplas(8)[7], id: "d8", seed: 0, criadoEm: "2026-02-01T00:00:00.000Z" };
+    const m = bancoCom(gruposSorteados(7, 2), "em_andamento", [orfa]);
+    const r = await inclui(m, []);
+    if (!r.ok) throw new Error(r.erro.code);
+    expect(m.de("duplas", "insert")).toHaveLength(0);
+    expect(m.de("grupo_duplas", "insert")[0].args[0]).toEqual([{ grupo_id: "chav-1::grupo-0", dupla_id: "d8" }]);
   });
 });

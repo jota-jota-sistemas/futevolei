@@ -9,6 +9,7 @@ import type { Bracket, DomainError, Format, Pair } from "../src/domain/bracket/t
 import { gerarChaveamento } from "../src/domain/bracket/generator";
 import { numerarJogos } from "../src/domain/bracket/ordenacao";
 import { planejarDuplasTardias } from "../src/domain/bracket/tardia";
+import { registrarPlacar } from "../src/domain/bracket/progression";
 import { ligarDuplas } from "../src/scripts/organizar/duplas";
 import { criarRascunho } from "../src/scripts/organizar/rascunho";
 
@@ -177,11 +178,60 @@ describe("inscrever depois do sorteio", () => {
     expect(qa(".org__dupla-fora")).toHaveLength(0);
   });
 
-  it("chave cheia: mostra o motivo no formulário e não abre painel", async () => {
+  it("chave cheia: abre um painel de regeração (perigo), sem resultados a perder", async () => {
     montar(sorteio(8));
     enviar("Ana", "Bia");
+    expect(painel()).not.toBeNull();
+    expect(painel()!.textContent).toContain("A chave está cheia");
+    expect(painel()!.textContent).toContain("Nenhum resultado será apagado");
+    expect(botao("Gerar a chave de novo e incluir").className).toContain("org__botao--perigo");
+    expect(store.incluirDuplasTardias).not.toHaveBeenCalled();
+  });
+
+  it("confirmar a regeração manda os dois avisos e o teto de perdas que a pessoa viu", async () => {
+    const b = sorteio(8);
+    store.incluirDuplasTardias.mockImplementation(async (_r: unknown, novas: { nomeDupla: string; atletaA: string; atletaB: string }[]) => {
+      const criada: Pair = { id: "novo1", nomeDupla: novas[0].nomeDupla, atletaA: "Ana", atletaB: "Bia", seed: 0, criadoEm: "2026-02-01T00:00:00.000Z" };
+      const plano = planejarDuplasTardias(b, [criada], { permitirMudarEstrutura: true, permitirPerdas: true });
+      if (!plano.ok) throw new Error(plano.erro.code);
+      return okR({ bracket: plano.bracket, incluidas: [plano.bracket.duplas.find((d) => d.id === "novo1")!], perdidos: plano.perdidos, estruturaMudou: true });
+    });
+    const { estado } = montar(b);
+    enviar("Ana", "Bia");
+    botao("Gerar a chave de novo e incluir").click();
+    await esperar();
+    expect(store.incluirDuplasTardias.mock.calls[0][2]).toEqual({
+      permitirMudarEstrutura: true,
+      permitirPerdas: true,
+      maxPerdas: 0,
+    });
+    expect(estado.bracket!.matches.length).toBeGreaterThan(b.matches.length); // chave de 16
+    expect(estado.duplas).toHaveLength(9);
+  });
+
+  it("resultados que se perdem aparecem listados no painel antes de confirmar", async () => {
+    let b = sorteio(6);
+    // joga os 4 jogos da 1ª e 2ª rodadas: o seed 2 (d5) já jogou
+    for (let i = 0; i < 4; i++) {
+      const m = b.matches.find((x) => x.vencedorId === null && x.a.pairId && x.b.pairId && !x.a.bye && !x.b.bye)!;
+      const rr = registrarPlacar(b, m.id, 15, 10, `2026-03-01T10:0${i}:00.000Z`);
+      if (!rr.ok) throw new Error("falha");
+      b = numerarJogos(rr.bracket);
+    }
+    montar(b);
+    enviar("Ana", "Bia");
+    const texto = painel()!.textContent!;
+    expect(texto).toContain("já jogou");
+    expect(texto).toContain("apaga os resultados abaixo");
+    expect(texto).toMatch(/Jogo \d+: .* x .*\(15 x 10\), venceu/);
+    expect(botao("Gerar a chave de novo e incluir")).toBeTruthy();
+  });
+
+  it("Cancelar na regeração não grava", async () => {
+    montar(sorteio(8));
+    enviar("Ana", "Bia");
+    botao("Cancelar").click();
     expect(painel()).toBeNull();
-    expect(q("[data-erro-dupla]").textContent).toContain("A chave está cheia");
     expect(store.incluirDuplasTardias).not.toHaveBeenCalled();
   });
 
@@ -218,14 +268,28 @@ describe("inscrever depois do sorteio", () => {
     expect(q("[data-erro-dupla]").textContent).not.toBe("");
   });
 
-  it("fase de grupos: ainda não suporta (mensagem clara), sem painel", async () => {
+  it("fase de grupos: mostra o grupo em que a dupla entra e confirma sem perigo", async () => {
+    const duplas = Array.from({ length: 7 }, (_, k) => par(k + 1, k + 1));
+    const r = gerarChaveamento({
+      duplas,
+      config: { formato: "fase de grupos", numeroDeGrupos: 2, classificadosPorGrupo: 2 },
+    });
+    if (!r.ok) throw new Error("falha");
+    montar(numerarJogos(r.bracket));
+    enviar("Ana", "Bia");
+    expect(painel()!.textContent).toContain("entra no Grupo 1 e ganha 3 jogos");
+    expect(botao("Incluir na chave").className).not.toContain("perigo");
+  });
+
+  it("fase de grupos com o mata-mata já gerado: mensagem clara, sem painel", async () => {
     const duplas = Array.from({ length: 8 }, (_, k) => par(k + 1, k + 1));
     const r = gerarChaveamento({
       duplas,
       config: { formato: "fase de grupos", numeroDeGrupos: 2, classificadosPorGrupo: 2 },
     });
     if (!r.ok) throw new Error("falha");
-    montar(r.bracket);
+    const mata = sorteio(4).matches.slice(0, 1);
+    montar({ ...r.bracket, matches: [...r.bracket.matches, ...mata] });
     enviar("Ana", "Bia");
     expect(painel()).toBeNull();
     expect(q("[data-erro-dupla]").textContent).toContain("Não é possível incluir");

@@ -290,6 +290,34 @@ export function criarBracketStoreBrowser(
   // id da linha `chaveamentos` por categoria, aprendido ao salvar/carregar.
   const chaveamentoIdPorCategoria = new Map<string, string>();
 
+  /**
+   * Dupla tardia na fase de grupos: grava a entrada no grupo e os jogos novos
+   * (nunca apaga nada). `grupo_duplas` vem antes dos jogos: se os jogos falham,
+   * apagar a dupla recém-criada leva a linha do grupo junto (cascata).
+   */
+  async function gravarEntradaEmGrupos(
+    ref: CategoryRef,
+    antes: Bracket,
+    depois: Bracket,
+    incluidas: ReadonlySet<PairId>,
+  ): Promise<Result<void>> {
+    const client = await obterClient();
+    const chaveamentoId = chaveamentoIdPorCategoria.get(ref.categoriaId);
+    if (chaveamentoId === undefined) return erroPersistencia();
+    try {
+      const entradas = bracketParaLinhas(depois, chaveamentoId).grupoDuplas.filter((r) =>
+        incluidas.has(r.dupla_id),
+      );
+      if (entradas.length > 0) {
+        const { error } = await client.from("grupo_duplas").insert(entradas);
+        if (error) return erroPersistencia();
+      }
+    } catch {
+      return erroPersistencia();
+    }
+    return store.salvarJogos(ref, jogosAlterados(antes, depois), depois.campeaId);
+  }
+
   const store: BracketStore = {
     // -----------------------------------------------------------------------
     // R1.1–R1.4: adicionar dupla
@@ -1075,14 +1103,24 @@ export function criarBracketStoreBrowser(
         return erroPersistencia();
       }
 
-      // 6) Grava a chave: mesma estrutura = só os jogos que mudaram; senão, tudo.
+      // 6) Grava a chave.
+      //    - fase de grupos: entra no grupo (grupo_duplas) e só os jogos novos;
+      //    - mesma estrutura de mata-mata: só os jogos que mudaram;
+      //    - a chave mudou de tamanho: regrava o chaveamento inteiro (a anterior
+      //      volta se a gravação cair no meio, já que apagar e reinserir não é atômico).
       const idsAntes = new Set(atual.matches.map((m) => m.id));
       const mesmosIds =
         plano.bracket.matches.length === idsAntes.size &&
         plano.bracket.matches.every((m) => idsAntes.has(m.id));
-      const salvo = mesmosIds
-        ? await store.salvarJogos(ref, jogosAlterados(atual, plano.bracket), plano.bracket.campeaId)
-        : await store.salvarChaveamento(ref, plano.bracket);
+      let salvo: Result<void>;
+      if (atual.formato === "fase de grupos") {
+        salvo = await gravarEntradaEmGrupos(ref, atual, plano.bracket, new Set(plano.incluidas));
+      } else if (mesmosIds) {
+        salvo = await store.salvarJogos(ref, jogosAlterados(atual, plano.bracket), plano.bracket.campeaId);
+      } else {
+        salvo = await store.salvarChaveamento(ref, plano.bracket);
+        if (!salvo.ok) await store.salvarChaveamento(ref, atual); // melhor esforço
+      }
       if (!salvo.ok) {
         await desfazer();
         return salvo;
