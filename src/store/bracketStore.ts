@@ -40,6 +40,12 @@ import {
 } from "../domain/pairs/validation";
 import { gerarNomeDupla } from "../domain/pairs/nome";
 import { numerarJogos } from "../domain/bracket/ordenacao";
+import { jogosAlterados } from "../domain/bracket/diff";
+import {
+  planejarDuplasTardias,
+  type OpcoesTardia,
+  type ResultadoPerdido,
+} from "../domain/bracket/tardia";
 import { aplicarWOsPendentes, marcarWO } from "../domain/bracket/wo";
 import { normalizarStatus } from "../domain/campeonatos/status";
 
@@ -163,6 +169,39 @@ export interface BracketStore {
    * Grava só o que mudou (`duplas.wo_em` e os jogos alterados), sem apagar nada.
    */
   marcarDuplaWO(ref: CategoryRef, duplaId: PairId): Promise<Result<Bracket>>;
+  /**
+   * Inclui no chaveamento já gerado duplas inscritas depois do sorteio (issue
+   * #53). Cria as duplas de `novas` (pode ser vazio: inclui só as que já estão
+   * no cadastro e fora da chave), encaixa todas no bye livre e reaplica os
+   * resultados já lançados (ver `planejarDuplasTardias`). Recusa, sem deixar
+   * dupla nova para trás, quando o campeonato está finalizado, não há chave, a
+   * chave está cheia ou algum resultado se perderia (salvo `opcoes`).
+   * Com a mesma estrutura grava só os jogos alterados; se a chave mudou de
+   * tamanho, regrava o chaveamento.
+   */
+  incluirDuplasTardias(
+    ref: CategoryRef,
+    novas: ReadonlyArray<NovaDupla>,
+    opcoes?: OpcoesIncluirTardia,
+  ): Promise<Result<InclusaoTardia>>;
+}
+
+/** Opções de `incluirDuplasTardias`. */
+export interface OpcoesIncluirTardia extends OpcoesTardia {
+  /**
+   * Quantos resultados a pessoa viu e aceitou perder na prévia. Se, ao gravar,
+   * houver mais que isso (alguém lançou um placar no meio), recusa.
+   */
+  maxPerdas?: number;
+}
+
+/** O que `incluirDuplasTardias` devolve quando dá certo. */
+export interface InclusaoTardia {
+  bracket: Bracket;
+  /** Duplas que entraram na chave agora (com o seed definitivo). */
+  incluidas: Pair[];
+  perdidos: ResultadoPerdido[];
+  estruturaMudou: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -959,6 +998,105 @@ export function criarBracketStoreBrowser(
       if (!salvo.ok) return salvo;
 
       return { ok: true, valor: proximo };
+    },
+
+    // -----------------------------------------------------------------------
+    // Issue #53: dupla inscrita depois do sorteio entra na chave já gerada
+    // -----------------------------------------------------------------------
+    async incluirDuplasTardias(
+      ref: CategoryRef,
+      novas: ReadonlyArray<NovaDupla>,
+      opcoes: OpcoesIncluirTardia = {},
+    ): Promise<Result<InclusaoTardia>> {
+      const client = await obterClient();
+      const bloqueada: Result<never> = { ok: false, erro: { code: "TARDIA_BLOQUEADA" } };
+
+      // 1) Campeonato finalizado não aceita mais mudanças na chave.
+      try {
+        const { data, error } = await client
+          .from("campeonatos")
+          .select("status")
+          .eq("id", ref.campeonatoId)
+          .maybeSingle();
+        if (error || !data) return erroLeitura();
+        if (normalizarStatus((data as { status?: unknown }).status) === "finalizado") return bloqueada;
+      } catch {
+        return erroLeitura();
+      }
+
+      // 2) Precisa existir chaveamento.
+      const carregado = await store.carregarChaveamento(ref);
+      if (!carregado.ok) return carregado;
+      const atual = carregado.valor;
+      if (atual === null) return bloqueada;
+
+      // 3) Cria as duplas novas (valida nomes; tudo ou nada).
+      let criadas: Pair[] = [];
+      if (novas.length > 0) {
+        const res = await store.adicionarDuplas(ref, novas);
+        if (!res.ok) return res;
+        criadas = res.valor;
+      }
+      const desfazer = async (): Promise<void> => {
+        if (criadas.length === 0) return;
+        try {
+          await client.from("duplas").delete().in("id", criadas.map((d) => d.id));
+        } catch {
+          // melhor esforço: sobra uma dupla fora da chave, que pode ser incluída depois
+        }
+      };
+
+      // 4) Planeja (puro). Recusou: não deixa dupla nova para trás.
+      const plano = planejarDuplasTardias(atual, criadas, opcoes);
+      if (!plano.ok) {
+        await desfazer();
+        return { ok: false, erro: plano.erro };
+      }
+      if (opcoes.maxPerdas !== undefined && plano.perdidos.length > opcoes.maxPerdas) {
+        await desfazer();
+        return { ok: false, erro: { code: "TARDIA_PERDERIA_RESULTADOS" } };
+      }
+
+      // 5) Grava o seed definitivo das duplas que entraram (o sorteio aleatório
+      //    não grava seeds; daqui em diante elas ficam com o seu).
+      const incluidas = plano.incluidas.map(
+        (id) => plano.bracket.duplas.find((d) => d.id === id) as Pair,
+      );
+      try {
+        for (const d of incluidas) {
+          const { error } = await client.from("duplas").update({ seed: d.seed }).eq("id", d.id);
+          if (error) {
+            await desfazer();
+            return erroPersistencia();
+          }
+        }
+      } catch {
+        await desfazer();
+        return erroPersistencia();
+      }
+
+      // 6) Grava a chave: mesma estrutura = só os jogos que mudaram; senão, tudo.
+      const idsAntes = new Set(atual.matches.map((m) => m.id));
+      const mesmosIds =
+        plano.bracket.matches.length === idsAntes.size &&
+        plano.bracket.matches.every((m) => idsAntes.has(m.id));
+      const salvo = mesmosIds
+        ? await store.salvarJogos(ref, jogosAlterados(atual, plano.bracket), plano.bracket.campeaId)
+        : await store.salvarChaveamento(ref, plano.bracket);
+      if (!salvo.ok) {
+        await desfazer();
+        return salvo;
+      }
+
+      return {
+        ok: true,
+        valor: {
+          bracket: plano.bracket,
+          incluidas,
+          perdidos: plano.perdidos,
+          estruturaMudou: plano.estruturaMudou,
+        },
+      };
     },
   };
 

@@ -14,11 +14,12 @@
 //   [data-aviso-chaveamento] (aviso de edição/remoção travadas);
 //   [data-alternar-duplas] (abre/recolhe a lista depois do chaveamento gerado).
 
-import type { BracketStore, CategoryRef, VinculosDuplaIds } from "../../store/bracketStore";
+import type { BracketStore, CategoryRef, NovaDupla, VinculosDuplaIds } from "../../store/bracketStore";
 import type { Bracket, Pair } from "../../domain/bracket/types";
 import { rotuloDupla, gerarNomeDupla } from "../../domain/pairs/nome";
 import { validarDuplaCandidata, listarDuplasOrdenadas } from "../../domain/pairs/validation";
 import { acharDuplaRepetida } from "../../domain/pairs/repetida";
+import { duplasForaDaChave, planejarDuplasTardias, type ResultadoTardia } from "../../domain/bracket/tardia";
 import { mensagemErro } from "./mensagens";
 import { ligarRascunho, type Rascunho } from "./rascunho";
 import type { OpcoesToast } from "./toast";
@@ -54,6 +55,11 @@ export interface DepsDuplas {
    * está atualizado. Opcional.
    */
   aoMarcarWO?: (anterior: Bracket, atual: Bracket) => void | Promise<void>;
+  /**
+   * Depois de uma dupla tardia entrar na chave (issue #53): mesma ideia de
+   * `aoMarcarWO`. `estado.bracket` já está atualizado. Opcional.
+   */
+  aoIncluirNaChave?: (anterior: Bracket, atual: Bracket) => void | Promise<void>;
   agora?: () => Date;
 }
 
@@ -85,6 +91,8 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   let ocupado = false; // anti duplo toque em qualquer gravação desta seção
   let editandoId: string | null = null;
   let confirmandoWoId: string | null = null; // dupla com a confirmação de W.O. aberta
+  let confirmandoTardiaId: string | null = null; // dupla fora da chave com a confirmação aberta
+  let painelTardia: HTMLElement | null = null; // confirmação aberta pelo formulário
 
   const mostrarErro = (texto: string): void => {
     if (erro) erro.textContent = texto;
@@ -118,6 +126,11 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     atletaB: string,
     vinc: { jogadorAId: string | null; jogadorBId: string | null }
   ): Promise<void> {
+    // Chaveamento já gerado: a dupla precisa entrar na chave, não só na lista.
+    if (estado.bracket !== null) {
+      prepararInclusaoTardia(atletaA, atletaB, vinc);
+      return;
+    }
     const dados = {
       nomeDupla: gerarNomeDupla(atletaA, atletaB, agora().toISOString()),
       atletaA,
@@ -351,6 +364,204 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   }
 
   // ----------------------------------------------------------------------
+  // Dupla tardia: entra na chave já gerada (issue #53)
+  // ----------------------------------------------------------------------
+  /** Chaveamento com as duplas de agora (inclui as inscritas depois do sorteio). */
+  const chaveComDuplas = (): Bracket =>
+    ({ ...(estado.bracket as Bracket), duplas: estado.duplas }) as Bracket;
+
+  /** "Ana & Bia enfrenta Cris & Duda no Jogo 4" / "... avança direto (bye)". */
+  function descreverEncaixes(plano: Extract<ResultadoTardia, { ok: true }>): string[] {
+    const nome = (id: string | null): string => {
+      const d = plano.bracket.duplas.find((x) => x.id === id);
+      return d ? rotuloDupla(d) : "?";
+    };
+    return plano.encaixes.map((e) =>
+      e.adversarioId === null
+        ? `${nome(e.pairId)} avança direto (bye)`
+        : `${nome(e.pairId)} enfrenta ${nome(e.adversarioId)}` +
+          (e.ordemDisputa !== null ? ` no Jogo ${e.ordemDisputa}` : ""),
+    );
+  }
+
+  function fecharPainelTardia(): void {
+    painelTardia?.remove();
+    painelTardia = null;
+  }
+
+  /** Painel de confirmação (alertdialog): o foco cai em Cancelar, o gesto seguro. */
+  function montarPainel(opts: {
+    rotulo: string;
+    texto: string;
+    detalhes: string[];
+    confirmar: string;
+    aoConfirmar: (msg: HTMLElement) => Promise<void>;
+    aoCancelar: () => void;
+  }): HTMLElement {
+    const painel = document.createElement("div");
+    painel.className = "org__dupla-edicao";
+    painel.setAttribute("role", "alertdialog");
+    painel.setAttribute("aria-label", opts.rotulo);
+    const texto = document.createElement("p");
+    texto.className = "org__dupla-wo-aviso";
+    texto.textContent = opts.texto;
+    painel.append(texto);
+    if (opts.detalhes.length > 0) {
+      const lista = document.createElement("ul");
+      lista.className = "org__dupla-wo-aviso";
+      for (const d of opts.detalhes) {
+        const li = document.createElement("li");
+        li.textContent = d;
+        lista.append(li);
+      }
+      painel.append(lista);
+    }
+    const msg = document.createElement("p");
+    msg.className = "org__erro";
+    msg.setAttribute("role", "alert");
+    const acoes = document.createElement("div");
+    acoes.className = "org__dupla-acoes";
+    const confirmar = document.createElement("button");
+    confirmar.type = "button";
+    confirmar.className = "org__botao org__botao--primario";
+    confirmar.textContent = opts.confirmar;
+    confirmar.addEventListener("click", () => {
+      confirmar.disabled = true;
+      void opts.aoConfirmar(msg).finally(() => {
+        confirmar.disabled = false;
+      });
+    });
+    const cancelar = document.createElement("button");
+    cancelar.type = "button";
+    cancelar.className = "org__botao";
+    cancelar.textContent = "Cancelar";
+    cancelar.addEventListener("click", opts.aoCancelar);
+    acoes.append(confirmar, cancelar);
+    painel.append(msg, acoes);
+    return painel;
+  }
+
+  /** Dupla digitada no formulário: mostra onde ela cai e pede confirmação. */
+  function prepararInclusaoTardia(
+    atletaA: string,
+    atletaB: string,
+    vinc: { jogadorAId: string | null; jogadorBId: string | null },
+  ): void {
+    const dados: NovaDupla = {
+      nomeDupla: gerarNomeDupla(atletaA, atletaB, agora().toISOString()),
+      atletaA,
+      atletaB,
+      ...vinc,
+    };
+    const validada = validarDuplaCandidata(
+      dados,
+      estado.duplas.map((d) => d.nomeDupla)
+    );
+    if (!validada.ok) {
+      mostrarErro(mensagemErro(validada.erro));
+      return;
+    }
+    const provisoria: Pair = {
+      id: "__nova__",
+      nomeDupla: dados.nomeDupla,
+      atletaA,
+      atletaB,
+      seed: 0,
+      criadoEm: agora().toISOString(),
+    };
+    const plano = planejarDuplasTardias(chaveComDuplas(), [provisoria]);
+    if (!plano.ok) {
+      mostrarErro(mensagemErro(plano.erro));
+      return;
+    }
+    fecharPainelTardia();
+    painelTardia = montarPainel({
+      rotulo: `Incluir ${rotuloDupla(provisoria)} na chave`,
+      texto: `Incluir ${rotuloDupla(provisoria)} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`,
+      detalhes: descreverEncaixes(plano),
+      confirmar: "Incluir na chave",
+      aoConfirmar: (msg) => incluirNaChave([dados], msg),
+      aoCancelar: fecharPainelTardia,
+    });
+    form?.after(painelTardia);
+    painelTardia.querySelector<HTMLButtonElement>("button:last-of-type")?.focus();
+  }
+
+  /** Dupla que já estava no cadastro, fora da chave: pede confirmação dentro da linha. */
+  function abrirConfirmacaoForaDaChave(dupla: Pair, li: HTMLElement): void {
+    li.replaceChildren();
+    li.classList.add("org__dupla--editando");
+    const plano = planejarDuplasTardias(chaveComDuplas(), []);
+    const detalhes = plano.ok ? descreverEncaixes(plano) : [];
+    const painel = montarPainel({
+      rotulo: `Incluir ${rotuloDupla(dupla)} na chave`,
+      texto: plano.ok
+        ? `Incluir ${rotuloDupla(dupla)} na chave? Ela ocupa uma vaga livre do sorteio; os resultados já lançados continuam valendo.`
+        : mensagemErro(plano.erro),
+      detalhes,
+      confirmar: "Incluir na chave",
+      aoConfirmar: (msg) => incluirNaChave([], msg),
+      aoCancelar: () => {
+        confirmandoTardiaId = null;
+        render();
+      },
+    });
+    li.append(painel);
+    painel.querySelector<HTMLButtonElement>("button:last-of-type")?.focus();
+  }
+
+  /** Grava a inclusão (a store recalcula tudo com o estado mais novo do banco). */
+  async function incluirNaChave(novas: NovaDupla[], msg: HTMLElement): Promise<void> {
+    if (ocupado || estado.bracket === null) return;
+    msg.textContent = "";
+    travar(true);
+    try {
+      const anterior = estado.bracket;
+      const res = await store.incluirDuplasTardias(ref, novas, {});
+      if (!res.ok) {
+        const texto = mensagemErro(res.erro);
+        msg.textContent = texto;
+        avisar({ texto, tipo: "erro" });
+        return;
+      }
+      const { bracket, incluidas } = res.valor;
+      const porId = new Map(incluidas.map((d) => [d.id, d]));
+      const jaTinha = new Set(estado.duplas.map((d) => d.id));
+      estado.duplas = listarDuplasOrdenadas([
+        ...estado.duplas.map((d) => porId.get(d.id) ?? d),
+        ...incluidas.filter((d) => !jaTinha.has(d.id)),
+      ]);
+      for (const n of novas) {
+        const criada = incluidas.find((d) => d.nomeDupla === n.nomeDupla);
+        if (criada) {
+          estado.vinculos[criada.id] = { jogadorAId: n.jogadorAId ?? null, jogadorBId: n.jogadorBId ?? null };
+        }
+      }
+      estado.bracket = bracket;
+      if (novas.length > 0) {
+        form?.reset();
+        deps.seletor()?.limpar();
+        ligadoRascunho?.limpar();
+        esconderAviso();
+      }
+      confirmandoTardiaId = null;
+      fecharPainelTardia();
+      render();
+      deps.aoMudar();
+      const nomes = incluidas.map((d) => rotuloDupla(d)).join(", ");
+      avisar({
+        texto:
+          incluidas.length === 1
+            ? `Dupla ${nomes} incluída na chave.`
+            : `${incluidas.length} duplas incluídas na chave: ${nomes}.`,
+      });
+      if (anterior) await deps.aoIncluirNaChave?.(anterior, bracket);
+    } finally {
+      travar(false);
+    }
+  }
+
+  // ----------------------------------------------------------------------
   // W.O. / desistência (com o chaveamento já gerado)
   // ----------------------------------------------------------------------
   function abrirConfirmacaoWO(dupla: Pair, li: HTMLElement): void {
@@ -484,6 +695,16 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     ) {
       confirmandoWoId = null;
     }
+    if (!travadas) fecharPainelTardia();
+
+    // Com a chave gerada, as duplas inscritas depois do sorteio ainda não estão
+    // nela: ficam marcadas e ganham o botão "Incluir".
+    const foraDaChave = travadas
+      ? new Set(duplasForaDaChave(chaveComDuplas()).map((d) => d.id))
+      : new Set<string>();
+    if (confirmandoTardiaId !== null && !foraDaChave.has(confirmandoTardiaId)) {
+      confirmandoTardiaId = null;
+    }
 
     for (const dupla of estado.duplas) {
       const li = document.createElement("li");
@@ -502,6 +723,12 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
         continue;
       }
 
+      if (dupla.id === confirmandoTardiaId) {
+        lista.append(li);
+        abrirConfirmacaoForaDaChave(dupla, li);
+        continue;
+      }
+
       const info = document.createElement("div");
       info.className = "org__dupla-info";
       const nome = document.createElement("span");
@@ -515,6 +742,14 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
         selo.className = "org__dupla-wo";
         selo.textContent = "W.O.";
         selo.title = "Saiu do campeonato (desistência ou W.O.)";
+        info.append(selo);
+      }
+      if (foraDaChave.has(dupla.id)) {
+        li.classList.add("org__dupla--fora");
+        const selo = document.createElement("span");
+        selo.className = "org__dupla-wo org__dupla-fora";
+        selo.textContent = "fora da chave";
+        selo.title = "Inscrita depois do sorteio: ainda não está na chave";
         info.append(selo);
       }
       const v = estado.vinculos[dupla.id];
@@ -560,7 +795,20 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
           rem.addEventListener("click", () => void remover(dupla));
           acoes.append(rem);
         }
-        if (travadas && !dupla.woEm) {
+        if (travadas && foraDaChave.has(dupla.id)) {
+          const incluir = document.createElement("button");
+          incluir.type = "button";
+          incluir.className = "org__wo-botao org__tardia-botao";
+          incluir.textContent = "Incluir";
+          incluir.title = "Incluir esta dupla na chave";
+          incluir.setAttribute("aria-label", `Incluir dupla ${rotuloDupla(dupla)} na chave`);
+          incluir.addEventListener("click", () => {
+            if (ocupado) return;
+            confirmandoTardiaId = dupla.id;
+            render();
+          });
+          acoes.append(incluir);
+        } else if (travadas && !dupla.woEm) {
           // Com o chaveamento gerado não dá para remover, mas dá para tirar a
           // dupla da disputa (desistência/W.O.), com confirmação.
           const botaoWo = document.createElement("button");
