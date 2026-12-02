@@ -111,7 +111,7 @@ function proximaPotenciaDeDois(n: number): number {
  * Construção recursiva padrão ("standard seeding"): para 2 slots [1,2]; para
  * duplicar de tamanho `k` → `2k`, cada seed `x` vira o par (x, 2k+1−x).
  */
-function ordemDeSlots(s: number): number[] {
+export function ordemDeSlots(s: number): number[] {
   let ordem = [1];
   let tamanho = 1;
   while (tamanho < s) {

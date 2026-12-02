@@ -15,8 +15,6 @@ export function mensagemErro(erro: DomainError): string {
       return "Já existe uma dupla com esse nome nesta categoria.";
     case "REMOCAO_BLOQUEADA":
       return "Não é possível remover duplas depois que o chaveamento foi gerado.";
-    case "EDICAO_BLOQUEADA":
-      return "Não é possível editar duplas depois que o chaveamento foi gerado.";
     case "FORMATO_AUSENTE":
       return "Escolha um formato antes de gerar o chaveamento.";
     case "FORMATO_INVALIDO":
@@ -45,6 +43,12 @@ export function mensagemErro(erro: DomainError): string {
       return "Não há empate: um dos placares deve ser maior.";
     case "JOGO_ENCERRADO":
       return "Este jogo já foi encerrado.";
+    case "TARDIA_BLOQUEADA":
+      return "Não é possível incluir duplas neste chaveamento (campeonato finalizado, fase de grupos ou sem chave).";
+    case "TARDIA_SEM_VAGA":
+      return "A chave está cheia: não há vaga livre para mais uma dupla sem gerar a chave de novo.";
+    case "TARDIA_PERDERIA_RESULTADOS":
+      return "Incluir a dupla agora apagaria resultados já lançados: a dupla que ficaria com a vaga livre já jogou.";
     case "WO_BLOQUEADO":
       return "Não é possível marcar W.O. sem chaveamento gerado ou com o campeonato finalizado.";
     case "DUPLA_JA_EM_WO":

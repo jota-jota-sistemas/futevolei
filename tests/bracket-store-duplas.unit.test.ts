@@ -199,11 +199,18 @@ describe("editarDupla", () => {
     expect(m.de("duplas", "update")[1].args[0]).toMatchObject({ jogador_a_id: null });
   });
 
-  it("com chaveamento gerado: EDICAO_BLOQUEADA e nada é gravado", async () => {
-    const m = new Mock().responder("chaveamentos", "select", ok({ id: "ch1" }));
+  it("com chaveamento gerado a edição vale: só a tabela duplas é tocada, nunca a chave (issue #53)", async () => {
+    const m = new Mock()
+      .responder("chaveamentos", "select", ok({ id: "ch1" }))
+      .responder("duplas", "select", ok([{ id: "d1", nome_dupla: "Ana & Bea t" }]))
+      .responder("duplas", "update", ok([linha({ atleta_b: "Bia", nome_dupla: "Ana & Bia novo" })]));
     const r = await criarBracketStoreBrowser(m.cliente()).editarDupla(REF, "d1", { atletaA: "Ana", atletaB: "Bia" });
-    expect(r).toEqual({ ok: false, erro: { code: "EDICAO_BLOQUEADA" } });
-    expect(m.de("duplas", "update")).toHaveLength(0);
+    expect(r.ok && r.valor).toMatchObject({ id: "d1", atletaB: "Bia", seed: 3 });
+    expect(m.de("duplas", "update")).toHaveLength(1);
+    // não consulta nem grava chaveamento, grupos ou jogos
+    expect(m.chamadas.filter((c) => c.table !== "duplas")).toHaveLength(0);
+    // o seed não muda: a posição na chave continua a mesma
+    expect(m.de("duplas", "update")[0].args[0]).not.toHaveProperty("seed");
   });
 
   it("atleta inválido nem consulta o banco; mesmo jogador nos dois lados é recusado", async () => {
@@ -233,7 +240,7 @@ describe("editarDupla", () => {
       ok: false,
       erro: { code: "FALHA_PERSISTENCIA" },
     });
-    const erroLeitura = new Mock().responder("chaveamentos", "select", falha());
+    const erroLeitura = new Mock().responder("duplas", "select", falha());
     expect(await criarBracketStoreBrowser(erroLeitura.cliente()).editarDupla(REF, "d1", { atletaA: "A", atletaB: "B" })).toEqual({
       ok: false,
       erro: { code: "FALHA_LEITURA" },
