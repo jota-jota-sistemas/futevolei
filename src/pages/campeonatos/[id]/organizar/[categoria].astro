@@ -691,6 +691,25 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     return config;
   }
 
+  /**
+   * Depois que uma dupla saiu por W.O. ou entrou na chave tardiamente: a campeã
+   * pode ter mudado (regrava a colocação das duplas) e a fase de grupos pode ter
+   * fechado.
+   */
+  async function depoisDeMudarAChave(
+    ctx: Ctx,
+    anterior: Bracket,
+    atual: Bracket,
+  ): Promise<void> {
+    if (anterior.campeaId !== atual.campeaId) {
+      const col = await ctx.store.salvarColocacoes(ctx.ref, colocacoesDaCategoria(atual));
+      if (!col.ok) avisar({ texto: "Não foi possível gravar a colocação das duplas.", tipo: "erro" });
+    }
+    if (!podeGerarMataMata(anterior) && podeGerarMataMata(atual)) {
+      avisar({ texto: "Fase de grupos concluída. Já dá para gerar o mata-mata." });
+    }
+  }
+
   /** Liga os módulos de duplas, colar lista, formato e nivelador (uma vez). */
   function ligarModulos(ctx: Ctx): void {
     const rascunho: Rascunho = criarRascunho(
@@ -727,15 +746,8 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
       seletor: () => ctx.seletor,
       opcoesJogadores: () => ctx.seletor?.opcoes ?? null,
       // Dupla em W.O.: pode ter decidido a final ou fechado a fase de grupos.
-      aoMarcarWO: async (anterior, atual) => {
-        if (anterior.campeaId !== atual.campeaId) {
-          const col = await ctx.store.salvarColocacoes(ctx.ref, colocacoesDaCategoria(atual));
-          if (!col.ok) avisar({ texto: "Não foi possível gravar a colocação das duplas.", tipo: "erro" });
-        }
-        if (!podeGerarMataMata(anterior) && podeGerarMataMata(atual)) {
-          avisar({ texto: "Fase de grupos concluída. Já dá para gerar o mata-mata." });
-        }
-      },
+      aoMarcarWO: (anterior, atual) => depoisDeMudarAChave(ctx, anterior, atual),
+      aoIncluirNaChave: (anterior, atual) => depoisDeMudarAChave(ctx, anterior, atual),
     });
     ligarColarLista({
       secao: ctx.secao,

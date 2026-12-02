@@ -121,6 +121,9 @@ export type DomainError =
   | { code: "PLACAR_INVALIDO" } // placar não inteiro ou negativo
   | { code: "PLACAR_EMPATE" } // placares iguais (não há empate)
   | { code: "JOGO_ENCERRADO" } // placar ao vivo em jogo já encerrado
+  | { code: "TARDIA_BLOQUEADA" } // dupla tardia: sem chaveamento, finalizado ou formato não suportado
+  | { code: "TARDIA_SEM_VAGA" } // dupla tardia: a chave está cheia e teria de mudar de tamanho
+  | { code: "TARDIA_PERDERIA_RESULTADOS" } // dupla tardia: apagaria resultados já lançados
   | { code: "WO_BLOQUEADO" } // W.O. sem chaveamento ou com campeonato finalizado
   | { code: "DUPLA_JA_EM_WO" } // a dupla já está marcada como W.O.
   | { code: "DUPLA_NAO_ENCONTRADA" } // dupla fora do chaveamento
