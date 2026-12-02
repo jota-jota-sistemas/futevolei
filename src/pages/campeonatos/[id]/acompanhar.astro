@@ -3,6 +3,7 @@ import Layout from "../../../layouts/Layout.astro";
 import { comBase } from "../../../utils/url";
 import { carregarEventos, type EventoCarregado } from "../../../utils/eventos-db";
 import { CACHE_PAGINAS } from "../../../utils/cache-http";
+import { chaveamentoVisivelAoPublico } from "../../../domain/campeonatos/status";
 import "../../../styles/chaveamento-compacto.css";
 
 /**
@@ -27,6 +28,10 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
 // resolvido no cliente por (campeonato_id, nome). Ver o <script> abaixo.
 const categorias = campeonato.categoriasBanco;
 
+// Em rascunho o organizador ainda monta as chaves: o público vê só um aviso e a
+// página nem carrega os chaveamentos (nem abre o tempo real).
+const liberado = chaveamentoVisivelAoPublico(campeonato.status);
+
 ---
 <Layout
   titulo={`Acompanhar partidas — ${campeonato.nome} — Pingo Futevôlei`}
@@ -41,7 +46,17 @@ const categorias = campeonato.categoriasBanco;
   </div>
 
   {
-    categorias.length > 0 && (
+    !liberado && (
+      <section class="aguardando" aria-label="Chaveamento ainda não liberado">
+        <p class="aguardando__texto" role="status">
+          O chaveamento será liberado quando o campeonato começar.
+        </p>
+      </section>
+    )
+  }
+
+  {
+    liberado && categorias.length > 0 && (
       <section
         class="chaveamentos"
         aria-label="Chaveamentos por categoria"
@@ -305,6 +320,24 @@ const categorias = campeonato.categoriasBanco;
 </script>
 
 <style>
+  .aguardando {
+    width: 100%;
+    max-width: 960px;
+    margin: 1.5rem auto 0;
+    padding: 0 1rem;
+  }
+
+  .aguardando__texto {
+    margin: 0;
+    padding: 1.1rem;
+    border: 1px dashed var(--cor-borda);
+    border-radius: 12px;
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: center;
+    color: var(--cor-texto-suave);
+  }
+
   .acompanhar__topo {
     width: 100%;
     max-width: 960px;

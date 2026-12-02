@@ -36,7 +36,17 @@ import type {
   CampeonatoRegistro,
   ResultadoCampeonato,
 } from "../domain/campeonatos/types";
+import { criarProgressoStoreBrowser } from "./progressoStore";
 import { validarEmail } from "../domain/auth/validation";
+import {
+  avaliarFinalizacao,
+  avaliarInicio,
+  avaliarVoltaParaRascunho,
+  normalizarStatus,
+  type DadosTransicao,
+  type ResultadoTransicao,
+  type StatusCampeonato,
+} from "../domain/campeonatos/status";
 import {
   FONTE_MANUAL,
   baseDoId,
@@ -65,6 +75,8 @@ export interface CampeonatoRow {
   descricao: string | null;
   listado: boolean | null;
   ativo: boolean | null;
+  /** Ausente ou inválido vira "rascunho" (ver `normalizarStatus`). */
+  status?: string | null;
   fonte: string | null;
   criado_em: string;
   atualizado_em: string;
@@ -76,7 +88,7 @@ export interface CampeonatoDetalheRow extends CampeonatoRow {
 }
 
 const COLUNAS =
-  "id, nome, data, data_fim, cidade, uf, endereco, preco, preco_texto, inscricao, instagram, descricao, listado, ativo, fonte, criado_em, atualizado_em";
+  "id, nome, data, data_fim, cidade, uf, endereco, preco, preco_texto, inscricao, instagram, descricao, listado, ativo, status, fonte, criado_em, atualizado_em";
 
 /** Teto de linhas por listagem (limite padrão do PostgREST). */
 export const LIMITE_LISTAGEM = 1000;
@@ -107,6 +119,7 @@ export function campeonatoRowParaRegistro(row: CampeonatoRow): CampeonatoRegistr
     descricao: row.descricao,
     listado: row.listado !== false,
     ativo: row.ativo !== false,
+    status: normalizarStatus(row.status),
     fonte: row.fonte,
     criadoEm: row.criado_em,
     atualizadoEm: row.atualizado_em,
@@ -131,6 +144,11 @@ export function campeonatoRowParaDetalhe(row: CampeonatoDetalheRow): CampeonatoD
 // ---------------------------------------------------------------------------
 
 export type DestinoExclusaoCampeonato = "excluido" | "arquivado";
+
+/** Estado do ciclo de vida e o que as regras de transição precisam saber do andamento. */
+export interface CicloDeVida extends DadosTransicao {
+  status: StatusCampeonato;
+}
 
 export interface CampeonatoStore {
   /** Lista ordenada (data desc, nome, id). Por padrão só os ativos. */
@@ -163,6 +181,20 @@ export interface CampeonatoStore {
   atualizar(id: CampeonatoId, entrada: CampeonatoInput): Promise<ResultadoCampeonato<CampeonatoRegistro>>;
   /** Arquiva (ativo = false) ou reativa um campeonato. */
   definirAtivo(id: CampeonatoId, ativo: boolean): Promise<ResultadoCampeonato<CampeonatoRegistro>>;
+  /** Estado atual (rascunho/em andamento/finalizado) e as contagens que decidem as transições. */
+  obterCicloDeVida(id: CampeonatoId): Promise<ResultadoCampeonato<CicloDeVida>>;
+  /**
+   * Rascunho -> Em andamento (libera o chaveamento ao público). Recusa sem
+   * chaveamento (SEM_CHAVEAMENTO) e fora do rascunho (STATUS_INCOMPATIVEL).
+   */
+  iniciar(id: CampeonatoId): Promise<ResultadoCampeonato<CampeonatoRegistro>>;
+  /**
+   * Em andamento -> Rascunho. Recusa se algum placar já foi lançado
+   * (COM_PLACARES) e fora de "em andamento" (STATUS_INCOMPATIVEL).
+   */
+  voltarParaRascunho(id: CampeonatoId): Promise<ResultadoCampeonato<CampeonatoRegistro>>;
+  /** Em andamento -> Finalizado (manual). Recusa fora de "em andamento". */
+  finalizar(id: CampeonatoId): Promise<ResultadoCampeonato<CampeonatoRegistro>>;
   /** Quantas categorias o campeonato tem. */
   contarCategorias(id: CampeonatoId): Promise<ResultadoCampeonato<number>>;
   /**
@@ -246,6 +278,61 @@ export function criarCampeonatoStoreBrowser(client?: SupabaseClient): Campeonato
       if (error) return erroDeEscrita(error);
       const linha = (data as CampeonatoRow[] | null)?.[0];
       if (!linha) return naoEncontrado(); // id inexistente (ou sem permissão)
+      return { ok: true, valor: campeonatoRowParaRegistro(linha) };
+    } catch {
+      return erroPersistencia();
+    }
+  }
+
+  /** Lê o estado atual e as contagens de chaveamentos e jogos concluídos do campeonato. */
+  async function lerCicloDeVida(id: CampeonatoId): Promise<ResultadoCampeonato<CicloDeVida>> {
+    try {
+      const c = await obterClient();
+      const { data, error } = await c.from("campeonatos").select("id, status").eq("id", id).maybeSingle();
+      if (error) return erroLeitura();
+      if (!data) return naoEncontrado();
+      const progresso = await criarProgressoStoreBrowser(c).carregar([id]);
+      if (!progresso.ok) return progresso;
+      const p = progresso.valor[id];
+      return {
+        ok: true,
+        valor: {
+          status: normalizarStatus((data as { status?: string | null }).status),
+          chaveamentos: p?.chaveamentos ?? 0,
+          concluidos: p?.concluidos ?? 0,
+        },
+      };
+    } catch {
+      return erroLeitura();
+    }
+  }
+
+  /**
+   * Muda o estado se a regra permitir. O update é condicional ao estado lido
+   * (`status = atual`): se outra aba mudou o estado no meio, nada é gravado.
+   */
+  async function mudarStatus(
+    id: CampeonatoId,
+    destino: StatusCampeonato,
+    avaliar: (atual: CicloDeVida) => ResultadoTransicao
+  ): Promise<ResultadoCampeonato<CampeonatoRegistro>> {
+    if (!idValido(id)) return naoEncontrado();
+    const atual = await lerCicloDeVida(id);
+    if (!atual.ok) return atual;
+    const decisao = avaliar(atual.valor);
+    if (!decisao.ok) return { ok: false, erro: { code: decisao.motivo } };
+    try {
+      const c = await obterClient();
+      const { data, error } = await c
+        .from("campeonatos")
+        .update({ status: destino, atualizado_em: agoraISO() })
+        .eq("id", id)
+        .eq("status", atual.valor.status)
+        .select(COLUNAS);
+      if (error) return erroDeEscrita(error);
+      const linha = (data as CampeonatoRow[] | null)?.[0];
+      // Nenhuma linha: o estado mudou desde a leitura (ou a conta não pode alterar).
+      if (!linha) return { ok: false, erro: { code: "STATUS_INCOMPATIVEL" } };
       return { ok: true, valor: campeonatoRowParaRegistro(linha) };
     } catch {
       return erroPersistencia();
@@ -477,6 +564,22 @@ export function criarCampeonatoStoreBrowser(client?: SupabaseClient): Campeonato
     async definirAtivo(id, ativo) {
       if (!idValido(id)) return naoEncontrado();
       return atualizarColunas(id, { ativo });
+    },
+
+    obterCicloDeVida(id) {
+      return idValido(id) ? lerCicloDeVida(id) : Promise.resolve(naoEncontrado());
+    },
+
+    iniciar(id) {
+      return mudarStatus(id, "em_andamento", (a) => avaliarInicio(a.status, a));
+    },
+
+    voltarParaRascunho(id) {
+      return mudarStatus(id, "rascunho", (a) => avaliarVoltaParaRascunho(a.status, a));
+    },
+
+    finalizar(id) {
+      return mudarStatus(id, "finalizado", (a) => avaliarFinalizacao(a.status));
     },
 
     async contarCategorias(id) {

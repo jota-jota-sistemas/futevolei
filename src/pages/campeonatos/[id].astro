@@ -2,6 +2,7 @@
 import Layout from "../../layouts/Layout.astro";
 import { carregarEventos, type EventoCarregado } from "../../utils/eventos-db";
 import { CACHE_PAGINAS } from "../../utils/cache-http";
+import { mostrarAcompanharNoDetalhe } from "../../domain/campeonatos/status";
 import { badge, cidadeDoLocal } from "../../utils/eventos";
 import {
   comBase,
@@ -42,9 +43,9 @@ const categorias = (campeonato.categorias ?? [])
   .filter((c): c is string => Boolean(c));
 
 // "Acompanhar partidas" só aparece para eventos que já têm algum chaveamento
-// gerado no banco (conferido no build: um chaveamento criado depois só ganha o
-// botão no próximo deploy; a página de acompanhar existe de qualquer forma).
-const temChaveamento = campeonato.temChaveamento;
+// gerado no banco e cujo campeonato já foi iniciado (em rascunho o organizador
+// ainda está montando as chaves). A página de acompanhar existe de qualquer forma.
+const temChaveamento = mostrarAcompanharNoDetalhe(campeonato.status, campeonato.temChaveamento);
 
 const periodo = formatarPeriodo(campeonato.data, campeonato.dataFim);
 

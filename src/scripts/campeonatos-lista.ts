@@ -29,6 +29,7 @@ import {
   type DadosProgresso,
   type FiltroEstado,
 } from "../domain/campeonatos/progresso";
+import { rotuloStatus } from "../domain/campeonatos/status";
 import { filtrarCampeonatos, validarCampeonatoTodos } from "../domain/campeonatos/validation";
 import type { CampeonatoStore } from "../store/campeonatoStore";
 import type { ProgressoStore } from "../store/progressoStore";
@@ -101,7 +102,16 @@ function acaoPrincipal(
   if (r.etapa === "sem_categorias") {
     return { rotulo: "Criar categorias", href: `${hrefEditar(c.id)}#categorias` };
   }
-  const rotulo = r.etapa === "em_andamento" ? "Continuar" : "Organizar";
+  // O estado do campeonato manda: rascunho e finalizado -> "Organizar";
+  // em andamento -> "Continuar". Sem estado (dado antigo), vale a etapa do progresso.
+  const rotulo =
+    c.status === "em_andamento"
+      ? "Continuar"
+      : c.status === "rascunho" || c.status === "finalizado"
+        ? "Organizar"
+        : r.etapa === "em_andamento"
+          ? "Continuar"
+          : "Organizar";
   // Uma categoria só: vai direto a ela, sem passar pelo índice.
   const href =
     r.nomesCategorias.length === 1
@@ -148,6 +158,8 @@ function itemDe(
   chips.className = "cl-chips";
   if (!c.ativo) chips.append(chip("Arquivado"));
   if (c.ativo && acontecendoHoje(c, hoje)) chips.append(chip("Hoje", "cl-chip--hoje"));
+  // Situação do ciclo de vida (só de campeonatos ativos).
+  if (c.ativo && c.status) chips.append(chip(rotuloStatus(c.status), `cl-chip--status-${c.status.replace("_", "-")}`));
   if (!c.listado) chips.append(chip("Oculto na home"));
   if (chips.childElementCount > 0) a.append(chips);
 

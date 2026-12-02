@@ -352,6 +352,46 @@ describe("lista de campeonatos (área de gerenciamento)", () => {
     });
   });
 
+  describe("situação do campeonato (ciclo de vida)", () => {
+    const zero = { categorias: 0, duplas: 0, chaveamentos: 0, jogos: 0, concluidos: 0, nomesCategorias: [] as string[] };
+    const comChaveamento = { ...zero, categorias: 2, duplas: 8, chaveamentos: 2, jogos: 7, concluidos: 2, nomesCategorias: ["Open", "Master"] };
+    const progressoCom = (valor: Record<string, typeof zero>) => ({
+      carregar: vi.fn(async () => ({ ok: true as const, valor })),
+    });
+    const linhaDe = (parte: string) => todos(".cl-linha").find((li) => li.textContent?.includes(parte))!;
+
+    it("mostra o selo da situação nos campeonatos ativos", async () => {
+      store.itens[0].status = "em_andamento";
+      store.itens[1].status = "finalizado";
+      store.itens[3].status = "rascunho";
+      await iniciarL();
+      expect(linhaDe("Copa").querySelector(".cl-chip--status-em-andamento")!.textContent).toBe("Em andamento");
+      expect(linhaDe("Açaí").querySelector(".cl-chip--status-finalizado")!.textContent).toBe("Finalizado");
+      expect(linhaDe("Oculto").querySelector(".cl-chip--status-rascunho")!.textContent).toBe("Rascunho");
+    });
+
+    it("arquivado não mostra o selo de situação", async () => {
+      store.itens[2].status = "finalizado";
+      await iniciarL();
+      escolherFiltro("arquivados");
+      expect(linhaDe("Antigo").querySelector("[class*='cl-chip--status']")).toBeNull();
+    });
+
+    it("a ação segue o estado: rascunho -> 'Organizar'; em andamento -> 'Continuar'; finalizado -> 'Organizar'", async () => {
+      store.itens[0].status = "rascunho"; // Copa: tem chaveamento com jogos pendentes
+      store.itens[1].status = "em_andamento";
+      store.itens[3].status = "finalizado";
+      await iniciarL({
+        progressoStore: progressoCom({ "copa-2026": comChaveamento, "acai-2026": comChaveamento, "oculto-2026": comChaveamento }),
+      });
+      await tick();
+      const rotulo = (parte: string) => linhaDe(parte).querySelector(".cl-organizar")!.textContent;
+      expect(rotulo("Copa")).toBe("Organizar");
+      expect(rotulo("Açaí")).toBe("Continuar");
+      expect(rotulo("Oculto")).toBe("Organizar");
+    });
+  });
+
   describe("ações de cada linha", () => {
     const linhaDe = (parte: string) => todos(".cl-linha").find((li) => li.textContent?.includes(parte))!;
 

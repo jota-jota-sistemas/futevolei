@@ -853,3 +853,66 @@ drop trigger if exists proteger_categoria_com_duplas on categorias;
 create trigger proteger_categoria_com_duplas
   before delete on categorias
   for each row execute function public.proteger_categoria_com_duplas();
+
+-- -----------------------------------------------------------------------------
+-- CICLO DE VIDA DO CAMPEONATO
+-- -----------------------------------------------------------------------------
+-- `campeonatos.status`: 'rascunho' (o público não vê o chaveamento em "Acompanhar
+-- partidas"), 'em_andamento' (iniciado; o organizador segue podendo regenerar e
+-- editar as chaves) ou 'finalizado'. Campeonatos novos nascem 'rascunho'.
+-- Bancos existentes: supabase/migracao-status-campeonato.sql (com o backfill:
+-- todos os jogos concluídos -> finalizado; com chaveamento -> em_andamento;
+-- demais -> rascunho). O backfill só roda quando a coluna é criada.
+do $$
+declare
+  coluna_nova boolean;
+begin
+  coluna_nova := not exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'campeonatos'
+      and column_name = 'status'
+  );
+
+  if coluna_nova then
+    alter table campeonatos
+      add column status text not null default 'rascunho';
+
+    -- Backfill (só na criação da coluna).
+    update campeonatos c
+    set status = case
+      when exists (
+             select 1
+             from jogos j
+             join chaveamentos ch on ch.id = j.chaveamento_id
+             join categorias ca on ca.id = ch.categoria_id
+             where ca.campeonato_id = c.id
+               and not j.a_bye and not j.b_bye
+           )
+           and not exists (
+             select 1
+             from jogos j
+             join chaveamentos ch on ch.id = j.chaveamento_id
+             join categorias ca on ca.id = ch.categoria_id
+             where ca.campeonato_id = c.id
+               and not j.a_bye and not j.b_bye
+               and j.vencedor_id is null
+           )
+        then 'finalizado'
+      when exists (
+             select 1
+             from chaveamentos ch
+             join categorias ca on ca.id = ch.categoria_id
+             where ca.campeonato_id = c.id
+           )
+        then 'em_andamento'
+      else 'rascunho'
+    end;
+  end if;
+
+  if not exists (select 1 from pg_constraint where conname = 'campeonatos_status_valido') then
+    alter table campeonatos add constraint campeonatos_status_valido
+      check (status in ('rascunho', 'em_andamento', 'finalizado'));
+  end if;
+end $$;
