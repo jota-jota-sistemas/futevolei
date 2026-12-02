@@ -795,7 +795,17 @@ export function criarBracketStoreBrowser(
             () => aoMudar(),
           );
         }
-        canal.subscribe();
+        // Só avisa no console: a tela segue funcionando e o polling de reserva
+        // das telas cheias cobre a queda do tempo real.
+        canal.subscribe((status: string) => {
+          if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            console.warn(`[tempo real] canal do chaveamento: ${status}`);
+          }
+        });
 
         return () => {
           void client.removeChannel(canal);
