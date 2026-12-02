@@ -10,6 +10,10 @@
 //      decididos por W.O. não contam).
 // Duplas empatadas nos três critérios dividem a mesma posição (ex.: dois 5º).
 //
+// Com a disputa de terceiro lugar (issue #55), quem a vence é 3ª e quem a perde é
+// 4ª; enquanto ela não é decidida, os dois perdedores de semifinal seguem
+// empatados em 3º. Sem a disputa (chaves antigas), o empate continua.
+//
 // "Mais longe" vira um número (`fase`), maior = mais longe:
 //   - eliminada na fase de grupos (nunca chegou ao mata-mata): 0;
 //   - eliminada num jogo sem "segunda chance" (chave única, ou chave de
@@ -25,6 +29,7 @@
 
 import type { Bracket, Match, PairId } from "./types";
 import { rotuloDupla } from "../pairs/nome";
+import { ehTerceiroLugar } from "./terceiro";
 
 export interface LinhaRanking {
   pairId: PairId;
@@ -40,10 +45,16 @@ export interface LinhaRanking {
 function acharFinal(matches: ReadonlyArray<Match>): Match | undefined {
   // Grande final = a que não avança (com semifinais cruzadas há mais de um
   // jogo nesse lado: as semifinais avançam para a final).
-  const gf = matches.find((m) => m.side === "grande-final" && !m.avancaVencedorPara);
+  const gf = matches.find(
+    (m) => m.side === "grande-final" && !m.avancaVencedorPara && !ehTerceiroLugar(m),
+  );
   if (gf) return gf;
   const uppers = matches.filter(
-    (m) => m.side === "upper" && !m.avancaVencedorPara && !m.encaminhaPerdedorPara,
+    (m) =>
+      m.side === "upper" &&
+      !m.avancaVencedorPara &&
+      !m.encaminhaPerdedorPara &&
+      !ehTerceiroLugar(m),
   );
   return uppers.sort((a, b) => b.rodada - a.rodada)[0];
 }
@@ -86,14 +97,23 @@ export function rankingFinal(bracket: Bracket): LinhaRanking[] | null {
     }
   }
 
-  // Quem perde um jogo sem "segunda chance" fica eliminada nele.
+  const porId = new Map(mataMata.map((m) => [m.id, m]));
+  const terceiro = mataMata.find(ehTerceiroLugar);
+
+  // Quem perde um jogo sem "segunda chance" fica eliminada nele. O perdedor de
+  // uma semifinal que leva à disputa de terceiro lugar também fica marcado como
+  // eliminado na semifinal até a disputa ser decidida (ela refina a posição).
   for (const m of mataMata) {
+    if (ehTerceiroLugar(m)) continue; // tratado depois, para não ser sobrescrito
     if (m.vencedorId === null) continue;
     const a = m.a.pairId;
     const b = m.b.pairId;
     if (a === null || b === null) continue; // walkover: não há perdedor
     const perdedor = m.vencedorId === a ? b : a;
-    if (m.encaminhaPerdedorPara) continue; // cai para a chave de perdedores
+    const vaiParaOTerceiro = ehTerceiroLugar(
+      m.encaminhaPerdedorPara ? porId.get(m.encaminhaPerdedorPara.matchId) : undefined,
+    );
+    if (m.encaminhaPerdedorPara && !vaiParaOTerceiro) continue; // cai para a chave de perdedores
     const ehFinal = m.id === final.id;
     fase.set(perdedor, faseDeQuemCai(m));
     etapa.set(
@@ -106,6 +126,22 @@ export function rankingFinal(bracket: Bracket): LinhaRanking[] | null {
             ? `Eliminada na rodada ${m.rodada} da chave de perdedores`
             : etapaEliminadaNaChaveUnica(m.rodada, ultimaUpper),
     );
+  }
+
+  // Disputa de terceiro lugar: quem vence é 3ª, quem perde é 4ª. A `fase` fica
+  // entre a de quem perdeu a final e a de quem caiu na semifinal.
+  if (terceiro && terceiro.vencedorId !== null) {
+    const semifinal = mataMata.find((m) => m.encaminhaPerdedorPara?.matchId === terceiro.id);
+    const base = semifinal ? faseDeQuemCai(semifinal) : faseDeQuemCai(terceiro) - 1;
+    fase.set(terceiro.vencedorId, base + 0.5);
+    etapa.set(terceiro.vencedorId, "Terceira colocada");
+    const a = terceiro.a.pairId;
+    const b = terceiro.b.pairId;
+    if (a !== null && b !== null) {
+      const perdedor = terceiro.vencedorId === a ? b : a;
+      fase.set(perdedor, base + 0.25);
+      etapa.set(perdedor, "Quarta colocada");
+    }
   }
 
   const campea = final.vencedorId;

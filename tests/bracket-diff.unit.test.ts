@@ -21,12 +21,13 @@ describe("jogosAlterados", () => {
     expect(jogosAlterados(r.bracket, r.bracket)).toEqual([]);
   });
 
-  it("registrar um placar altera só o jogo e o destino do vencedor", () => {
+  it("registrar um placar altera só o jogo, o destino do vencedor e o do perdedor (3º lugar)", () => {
     const j = r.bracket.matches.find((m) => m.a.pairId && m.b.pairId)!;
     const p = registrarPlacar(r.bracket, j.id, 10, 5, "2026-01-01T00:00:00.000Z");
     if (!p.ok) throw new Error(p.erro.code);
     const ids = jogosAlterados(r.bracket, p.bracket).map((m) => m.id).sort();
-    const esperados = [j.id, j.avancaVencedorPara!.matchId].sort();
+    // semifinal: o vencedor vai à final e o perdedor à disputa de terceiro lugar
+    const esperados = [j.id, j.avancaVencedorPara!.matchId, j.encaminhaPerdedorPara!.matchId].sort();
     expect(ids).toEqual(esperados);
     expect(ids.length).toBeLessThan(r.bracket.matches.length);
   });

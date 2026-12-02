@@ -10,6 +10,7 @@
 
 import type { Bracket, Match } from "../../domain/bracket/types";
 import { rotuloDupla } from "../../domain/pairs/nome";
+import { ehTerceiroLugar } from "../../domain/bracket/terceiro";
 
 export interface TelaJogo {
   /** Redesenha com o chaveamento mais recente (fecha se o jogo não existir mais). */
@@ -52,6 +53,7 @@ function contextoDe(bracket: Bracket, m: Match): string {
     const grupo = bracket.grupos.find((g) => g.id === m.grupoId);
     return grupo ? `Fase de grupos · Grupo ${grupo.indice + 1}` : "Fase de grupos";
   }
+  if (ehTerceiroLugar(m)) return "Disputa de 3º lugar";
   if (m.side === "grande-final") {
     // Com semifinais cruzadas há jogos do mesmo lado em rodadas posteriores.
     const haFinalDepois = bracket.matches.some(
@@ -155,14 +157,23 @@ export function abrirTelaJogo(opcoes: OpcoesTelaJogo): TelaJogo {
     const destino = jogo.avancaVencedorPara
       ? bracket.matches.find((m) => m.id === jogo.avancaVencedorPara?.matchId)
       : undefined;
-    rodape.textContent =
+    const base =
       destino && destino.ordemDisputa !== null
         ? `O vencedor segue para o Jogo ${destino.ordemDisputa}`
         : destino
           ? "O vencedor avança no chaveamento"
-          : jogo.side === "grupo"
-            ? "Jogo da fase de grupos"
-            : "";
+          : ehTerceiroLugar(jogo)
+            ? "Quem vencer fica com o 3º lugar"
+            : jogo.side === "grupo"
+              ? "Jogo da fase de grupos"
+              : "";
+    // Semifinal: o perdedor ainda joga, a disputa de terceiro lugar.
+    const perdedorDisputaTerceiro =
+      jogo.encaminhaPerdedorPara !== undefined &&
+      ehTerceiroLugar({ id: jogo.encaminhaPerdedorPara.matchId });
+    rodape.textContent = perdedorDisputaTerceiro
+      ? `${base}${base ? ". " : ""}O perdedor disputa o 3º lugar`
+      : base;
   };
 
   const aoMudarTelaCheia = (): void => {

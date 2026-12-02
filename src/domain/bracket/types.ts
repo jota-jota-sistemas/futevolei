@@ -70,7 +70,9 @@ export interface Match {
   grupoId?: GroupId; // quando side === "grupo"
   // Ligações de avanço (quem herda os slots deste jogo):
   avancaVencedorPara?: { matchId: MatchId; slot: "a" | "b" };
-  encaminhaPerdedorPara?: { matchId: MatchId; slot: "a" | "b" }; // só upper -> lower
+  // Perdedor segue para outro jogo: upper -> lower, ou semifinal -> disputa de
+  // terceiro lugar (ver terceiro.ts).
+  encaminhaPerdedorPara?: { matchId: MatchId; slot: "a" | "b" };
 }
 
 export interface Group {

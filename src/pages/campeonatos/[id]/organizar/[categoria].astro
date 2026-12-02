@@ -471,7 +471,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
   import { registrarPlacar, atualizarPlacarAoVivo } from "../../../../domain/bracket/progression";
   import { numerarJogos } from "../../../../domain/bracket/ordenacao";
   import { aplicarWOsPendentes } from "../../../../domain/bracket/wo";
-  import { colocacoesDaCategoria } from "../../../../domain/jogadores/colocacao";
+  import { colocacoesDaCategoria, colocacoesMudaram } from "../../../../domain/jogadores/colocacao";
   import { jogosAlterados } from "../../../../domain/bracket/diff";
 
   // --------------------------------------------------------------------
@@ -701,7 +701,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     anterior: Bracket,
     atual: Bracket,
   ): Promise<void> {
-    if (anterior.campeaId !== atual.campeaId) {
+    if (colocacoesMudaram(anterior, atual)) {
       const col = await ctx.store.salvarColocacoes(ctx.ref, colocacoesDaCategoria(atual));
       if (!col.ok) avisar({ texto: "Não foi possível gravar a colocação das duplas.", tipo: "erro" });
     }
@@ -1086,9 +1086,9 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
       return msg;
     }
     avisar({ texto: "Placar registrado." });
-    // Final decidida ou desfeita (a campeã mudou): grava a colocação de cada
+    // Final ou disputa de 3º decidida ou desfeita (as colocações mudaram): grava a colocação de cada
     // dupla, lida pelo perfil e pela lista de jogadores.
-    if (bracket.campeaId !== numerado.campeaId) {
+    if (colocacoesMudaram(bracket, numerado)) {
       const col = await ctx.store.salvarColocacoes(ctx.ref, colocacoesDaCategoria(numerado));
       if (!col.ok) avisar({ texto: "Não foi possível gravar a colocação das duplas.", tipo: "erro" });
     }
@@ -2471,6 +2471,14 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   }
 
+  .match-card__rotulo {
+    margin: 0;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--cor-texto-suave);
+  }
   .match-card__numero {
     margin: 0;
     font-size: 0.72rem;

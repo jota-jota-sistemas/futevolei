@@ -63,17 +63,16 @@ describe("ranking final com W.O.", () => {
   });
 
   it("a dupla em W.O. fica atrás de quem foi eliminada em campo na mesma fase", () => {
-    // d1 sai por W.O. na 1ª rodada; d2 e d3 caem em campo na semifinal... 4 duplas:
-    // semifinais d1xd4 e d2xd3. d1 sai (W.O.); d2 vence d3 em campo.
+    // 4 duplas: semifinais d1xd4 e d2xd3. d1 sai (W.O.), perde a semifinal por W.O.
+    // e, na disputa de 3º, perde de novo por W.O. para quem caiu na outra semifinal.
     const fim = jogarTudo(wo(gerar(4, "eliminação simples"), "d1"));
     const rk = rankingFinal(fim)!;
     const d1 = rk.find((l) => l.pairId === "d1")!;
-    const eliminadaEmCampo = rk.filter(
-      (l) => l.pairId !== "d1" && l.etapa === "Eliminada na semifinal",
-    );
-    expect(d1.etapa).toBe("Eliminada na semifinal (W.O.)");
-    expect(eliminadaEmCampo.length).toBeGreaterThan(0);
-    for (const outra of eliminadaEmCampo) expect(outra.posicao).toBeLessThan(d1.posicao);
+    const terceira = rk.find((l) => l.etapa === "Terceira colocada")!;
+    expect(d1.etapa).toBe("Quarta colocada (W.O.)");
+    expect(d1.posicao).toBe(4);
+    expect(terceira.posicao).toBe(3);
+    expect(terceira.pairId).not.toBe("d1");
   });
 
   it("sem W.O. o ranking é exatamente o de antes", () => {

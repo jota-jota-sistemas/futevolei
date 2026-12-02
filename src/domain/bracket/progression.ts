@@ -36,6 +36,7 @@
 // destino de avanço/encaminhamento, portanto a limpeza nunca sobrescreve um
 // slot que o gerador marcou como bye. Simplificação segura e documentada.
 
+import { ehTerceiroLugar } from "./terceiro";
 import type {
   Bracket,
   Match,
@@ -58,7 +59,8 @@ export type ProgressionResult =
  *   definida (participante com `pairId` null/indefinido — inclui byes) (R6.3).
  * - Marca `vencedorId` e `registradoEm = agora` no jogo (R6.1).
  * - Upper: avança o vencedor ao próximo jogo da upper e encaminha o perdedor ao
- *   jogo correspondente da lower (R6.4).
+ *   jogo correspondente da lower (R6.4). Semifinal: o perdedor vai para a
+ *   disputa de terceiro lugar (issue #55), que nunca define a campeã.
  * - Lower: avança o vencedor ao próximo jogo da lower; o perdedor é eliminado
  *   (não é encaminhado a nenhum jogo) (R6.5).
  * - Grupo: apenas marca o vencedor (a transição grupos→mata-mata usa
@@ -121,8 +123,9 @@ export function registrarVencedor(
     if (jogo.avancaVencedorPara) {
       invalidarCascata(proximo, jogo.avancaVencedorPara, vencedorAntigo);
     }
-    // Desfaz o encaminhamento do perdedor antigo (apenas upper → lower).
-    if (jogo.side === "upper" && jogo.encaminhaPerdedorPara) {
+    // Desfaz o encaminhamento do perdedor antigo (upper → lower, ou semifinal →
+    // disputa de terceiro lugar).
+    if (jogo.encaminhaPerdedorPara) {
       invalidarCascata(proximo, jogo.encaminhaPerdedorPara, perdedorAntigo);
     }
     // Se a decisão do título está sendo corrigida, a campeã some até o novo
@@ -159,7 +162,7 @@ export function registrarVencedor(
 
   // R6.4 — upper: encaminha o perdedor ao jogo correspondente da lower.
   // R6.5 — lower: perdedor é ELIMINADO (não é encaminhado a lugar nenhum).
-  if (jogo.side === "upper" && jogo.encaminhaPerdedorPara) {
+  if (jogo.encaminhaPerdedorPara) {
     colocarEmSlot(proximo, jogo.encaminhaPerdedorPara, perdedorId);
   }
 
@@ -281,7 +284,8 @@ function ehFinalDeChaveUnica(jogo: Match): boolean {
   return (
     jogo.side === "upper" &&
     !jogo.avancaVencedorPara &&
-    !jogo.encaminhaPerdedorPara
+    !jogo.encaminhaPerdedorPara &&
+    !ehTerceiroLugar(jogo)
   );
 }
 
@@ -293,7 +297,7 @@ function ehFinalDeChaveUnica(jogo: Match): boolean {
  */
 export function ehFinalDoCampeonato(jogo: Match): boolean {
   return (
-    (jogo.side === "grande-final" && !jogo.avancaVencedorPara) ||
+    (jogo.side === "grande-final" && !jogo.avancaVencedorPara && !ehTerceiroLugar(jogo)) ||
     ehFinalDeChaveUnica(jogo)
   );
 }
@@ -402,7 +406,7 @@ function invalidarCascata(
   if (destino.avancaVencedorPara) {
     invalidarCascata(bracket, destino.avancaVencedorPara, vencedorDestino);
   }
-  if (destino.side === "upper" && destino.encaminhaPerdedorPara) {
+  if (destino.encaminhaPerdedorPara) {
     invalidarCascata(bracket, destino.encaminhaPerdedorPara, perdedorDestino);
   }
 }
@@ -523,7 +527,7 @@ function decidirPorWO(
   if (jogo.avancaVencedorPara) {
     colocarEmSlot(bracket, jogo.avancaVencedorPara, vencedorId);
   }
-  if (jogo.side === "upper" && jogo.encaminhaPerdedorPara) {
+  if (jogo.encaminhaPerdedorPara) {
     colocarEmSlot(bracket, jogo.encaminhaPerdedorPara, perdedorId);
   }
   if (ehFinalDoCampeonato(jogo)) {

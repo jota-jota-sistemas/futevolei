@@ -52,13 +52,16 @@ describe("numeração estrutural do mata-mata", () => {
         .sort((x, y) => (x.ordemDisputa as number) - (y.ordemDisputa as number));
       const total = numerados.length;
       expect(numerados[total - 1].side).toBe("grande-final");
-      // Os dois jogos que alimentam a final ocupam as duas posições anteriores.
+      // A final é a última; antes dela vem a disputa de terceiro lugar e, antes
+      // dessa, as duas semifinais que alimentam as duas.
       const final = numerados[total - 1];
+      expect(final.id).not.toBe("terceiro-lugar");
+      expect(numerados[total - 2].id).toBe("terceiro-lugar");
       const semis = numerados.filter((m) => m.avancaVencedorPara?.matchId === final.id);
       expect(semis).toHaveLength(2);
       expect(semis.map((m) => m.ordemDisputa as number).sort((x, y) => x - y)).toEqual([
+        total - 3,
         total - 2,
-        total - 1,
       ]);
     });
     it(`${n} duplas: a chave de perdedores começa antes de a de vencedores terminar`, () => {

@@ -127,8 +127,8 @@ describe("marcarDuplaWO", () => {
     const jogos = m.de("jogos", "upsert");
     expect(jogos).toHaveLength(1);
     const linhas = jogos[0].args[0] as { id: string; wo: boolean }[];
-    // só o jogo da d1 e o jogo da final que recebeu a d4
-    expect(linhas.length).toBe(2);
+    // o jogo da d1, a final que recebeu a d4 e a disputa de 3º que recebeu a d1
+    expect(linhas.length).toBe(3);
     expect(linhas.some((l) => l.wo === true)).toBe(true);
     expect(m.de("jogos", "upsert")[0].args).toHaveLength(1);
   });

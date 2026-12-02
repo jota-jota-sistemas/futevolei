@@ -12,8 +12,13 @@
 import type { Bracket } from "../../domain/bracket/types";
 import { duplasDoJogo, proximosJogos, rotuloDoJogo, jogoAoVivo } from "../../domain/bracket/fila";
 import { rotuloDupla } from "../../domain/pairs/nome";
+import { ehTerceiroLugar } from "../../domain/bracket/terceiro";
 
 export const LIMITE_FILA = 5;
+
+/** "Jogo 7" ou, na disputa de terceiro lugar, "Jogo 7 · 3º lugar". */
+const nomeDoJogo = (jogo: Parameters<typeof rotuloDoJogo>[0] & { id: string }): string =>
+  ehTerceiroLugar(jogo) ? `${rotuloDoJogo(jogo)} · 3º lugar` : rotuloDoJogo(jogo);
 
 export interface DepsFila {
   secao: HTMLElement;
@@ -68,7 +73,7 @@ export function ligarFila(deps: DepsFila): ControleFila {
       info.className = "org__fila-info";
       const rotulo = document.createElement("span");
       rotulo.className = "org__fila-jogo";
-      rotulo.textContent = rotuloDoJogo(jogo);
+      rotulo.textContent = nomeDoJogo(jogo);
       const nomes = document.createElement("span");
       nomes.className = "org__fila-duplas";
       nomes.textContent = `${rotuloDupla(duplas[0])} × ${rotuloDupla(duplas[1])}`;
@@ -86,7 +91,7 @@ export function ligarFila(deps: DepsFila): ControleFila {
       botao.textContent = jogoAoVivo(jogo) ? "Continuar placar" : "Lançar placar";
       botao.setAttribute(
         "aria-label",
-        `${botao.textContent}: ${rotuloDoJogo(jogo)}, ${nomes.textContent}`
+        `${botao.textContent}: ${nomeDoJogo(jogo)}, ${nomes.textContent}`
       );
       botao.addEventListener("click", () => deps.abrirPlacar(jogo.id));
 

@@ -35,6 +35,7 @@ import type {
   Participant,
 } from "../../domain/bracket/types";
 import { rotuloDupla } from "../../domain/pairs/nome";
+import { ehTerceiroLugar } from "../../domain/bracket/terceiro";
 import { rankingFinal, type LinhaRanking } from "../../domain/bracket/ranking";
 import { classificarGrupo } from "../../domain/bracket/standings";
 import { numerarJogos } from "../../domain/bracket/ordenacao";
@@ -254,6 +255,13 @@ function renderMatchCard(
 
   const filhos: Node[] = [];
 
+  // Disputa de terceiro lugar: rótulo próprio, para não ser confundida com a final.
+  if (ehTerceiroLugar(match)) {
+    filhos.push(
+      el("p", { classes: ["match-card__rotulo"], texto: "Disputa de 3º lugar" }),
+    );
+  }
+
   // Número do jogo (ordem de disputa), quando já atribuído. Fica no topo do
   // card, como "Jogo N", para facilitar a chamada dos participantes.
   if (match.ordemDisputa !== null) {
@@ -330,10 +338,11 @@ function renderMatchCard(
     );
   }
 
+  const ariaBase = ehTerceiroLugar(match) ? `Disputa de terceiro lugar. ${ariaConfronto}` : ariaConfronto;
   const ariaCompleta =
     match.ordemDisputa !== null
-      ? `Jogo ${match.ordemDisputa}. ${ariaConfronto}`
-      : ariaConfronto;
+      ? `Jogo ${match.ordemDisputa}. ${ariaBase}`
+      : ariaBase;
 
   return el("div", {
     classes: ["match-card"],

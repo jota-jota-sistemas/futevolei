@@ -79,7 +79,9 @@ describe("Feature: criar-chaveamento-campeonato, Property ES-1: eliminação sim
         expect(b.matches.some((m) => m.side === "grande-final")).toBe(false);
         // Decisivos: nenhum lado bye.
         const decisivos = b.matches.filter((m) => m.a.bye !== true && m.b.bye !== true);
-        expect(decisivos.length).toBe(n - 1);
+        // N−1 da chave + a disputa de terceiro lugar (só há semifinais, e dois
+        // perdedores reais, a partir de 4 duplas; com 3, um deles é bye).
+        expect(decisivos.length).toBe(n - 1 + (n >= 4 ? 1 : 0));
       }),
       { numRuns: 200 },
     );
