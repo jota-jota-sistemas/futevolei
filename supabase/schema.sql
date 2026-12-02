@@ -916,3 +916,15 @@ begin
       check (status in ('rascunho', 'em_andamento', 'finalizado'));
   end if;
 end $$;
+
+-- -----------------------------------------------------------------------------
+-- DUPLAS EM W.O.
+-- -----------------------------------------------------------------------------
+-- `duplas.wo_em`: quando a dupla saiu do campeonato por desistência/W.O. (null =
+-- segue na disputa). `jogos.wo`: o jogo foi decidido por W.O. (não conta como
+-- vitória disputada no ranking). Bancos existentes: migracao-duplas-wo.sql.
+alter table duplas
+  add column if not exists wo_em timestamptz;
+
+alter table jogos
+  add column if not exists wo boolean not null default false;

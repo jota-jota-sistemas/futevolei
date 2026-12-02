@@ -206,6 +206,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
         </div>
         <p class="org__ajuda" data-aviso-chaveamento hidden>
           Chaveamento já gerado: as duplas não podem mais ser editadas nem removidas.
+          Para desistência ou W.O., abra a lista e use o botão "W.O." da dupla.
         </p>
         <ul class="org__duplas" id="lista-duplas" data-lista-duplas></ul>
       </section>
@@ -469,6 +470,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
   } from "../../../../components/bracket/atualizacaoPeriodica";
   import { registrarPlacar, atualizarPlacarAoVivo } from "../../../../domain/bracket/progression";
   import { numerarJogos } from "../../../../domain/bracket/ordenacao";
+  import { aplicarWOsPendentes } from "../../../../domain/bracket/wo";
   import { colocacoesDaCategoria } from "../../../../domain/jogadores/colocacao";
   import { jogosAlterados } from "../../../../domain/bracket/diff";
 
@@ -724,6 +726,16 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
       aoMudar: () => renderTudo(ctx),
       seletor: () => ctx.seletor,
       opcoesJogadores: () => ctx.seletor?.opcoes ?? null,
+      // Dupla em W.O.: pode ter decidido a final ou fechado a fase de grupos.
+      aoMarcarWO: async (anterior, atual) => {
+        if (anterior.campeaId !== atual.campeaId) {
+          const col = await ctx.store.salvarColocacoes(ctx.ref, colocacoesDaCategoria(atual));
+          if (!col.ok) avisar({ texto: "Não foi possível gravar a colocação das duplas.", tipo: "erro" });
+        }
+        if (!podeGerarMataMata(anterior) && podeGerarMataMata(atual)) {
+          avisar({ texto: "Fase de grupos concluída. Já dá para gerar o mata-mata." });
+        }
+      },
     });
     ligarColarLista({
       secao: ctx.secao,
@@ -876,11 +888,18 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
 
     // Preenche os identificadores do par (campeonato, categoria) e já numera os
     // jogos elegíveis (ordem de disputa) antes de persistir.
-    const bracket: Bracket = numerarJogos({
-      ...gen.bracket,
-      campeonatoId: ctx.ref.campeonatoId,
-      categoriaId: ctx.ref.categoriaId,
-    });
+    // Dupla que já saiu por W.O. continua fora no novo sorteio: seus jogos são
+    // decididos antes de numerar (jogo decidido por W.O. não entra na fila).
+    const bracket: Bracket = numerarJogos(
+      aplicarWOsPendentes(
+        {
+          ...gen.bracket,
+          campeonatoId: ctx.ref.campeonatoId,
+          categoriaId: ctx.ref.categoriaId,
+        },
+        new Date().toISOString(),
+      ),
+    );
 
     const res = await ctx.store.salvarChaveamento(ctx.ref, bracket);
     if (!res.ok) {
@@ -945,7 +964,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     const erro = q<HTMLElement>(ctx.secao, "[data-erro-gerar]");
     limparErro(erro);
     if (!ctx.bracket) return;
-    const prep: PreparoMataMata = prepararMataMata(ctx.bracket);
+    const prep: PreparoMataMata = prepararMataMata(ctx.bracket, new Date().toISOString());
     if (prep.tipo === "incompleto") {
       setTexto(erro, `${descreverFaltantes(prep.pendentes) || "A fase de grupos ainda não está completa"}.`);
       return;
@@ -2570,7 +2589,8 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     align-self: flex-start;
   }
 
-  .match-card__estado--pendente {
+  .match-card__estado--pendente,
+  .match-card__estado--wo {
     color: var(--cor-texto-suave);
   }
 </style>

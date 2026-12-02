@@ -4,8 +4,10 @@
 //
 // Critérios (nesta ordem):
 //   1) quem foi mais longe no chaveamento;
-//   2) vitórias (jogos disputados de verdade, sem contar walkover);
-//   3) pontos feitos (soma dos placares da dupla, grupos e mata-mata).
+//   2) quem saiu por W.O. fica atrás de quem foi eliminada em campo na mesma fase;
+//   3) vitórias (jogos disputados de verdade, sem contar walkover nem W.O.);
+//   4) pontos feitos (soma dos placares da dupla, grupos e mata-mata; jogos
+//      decididos por W.O. não contam).
 // Duplas empatadas nos três critérios dividem a mesma posição (ex.: dois 5º).
 //
 // "Mais longe" vira um número (`fase`), maior = mais longe:
@@ -111,29 +113,38 @@ export function rankingFinal(bracket: Bracket): LinhaRanking[] | null {
   etapa.set(campea, "Campeã");
 
   // Vitórias e pontos feitos: só jogos disputados (as duas duplas presentes).
+  // Jogo decidido por W.O. não foi disputado: não conta vitória nem pontos.
   const vitorias = new Map<PairId, number>();
   const pontos = new Map<PairId, number>();
   for (const m of bracket.matches) {
     const a = m.a.pairId;
     const b = m.b.pairId;
     if (a === null || b === null || m.vencedorId === null) continue;
+    if (m.wo === true) continue;
     pontos.set(a, (pontos.get(a) ?? 0) + (m.placarA ?? 0));
     pontos.set(b, (pontos.get(b) ?? 0) + (m.placarB ?? 0));
     vitorias.set(m.vencedorId, (vitorias.get(m.vencedorId) ?? 0) + 1);
   }
 
   const nomes = new Map(bracket.duplas.map((d) => [d.id, rotuloDupla(d)]));
-  const linhas = bracket.duplas.map((d) => ({
-    pairId: d.id,
-    fase: fase.get(d.id) ?? 0,
-    vitorias: vitorias.get(d.id) ?? 0,
-    pontosPro: pontos.get(d.id) ?? 0,
-    etapa: etapa.get(d.id) ?? "",
-  }));
+  const linhas = bracket.duplas.map((d) => {
+    const emWo = !!d.woEm;
+    const onde = etapa.get(d.id) ?? "";
+    return {
+      pairId: d.id,
+      fase: fase.get(d.id) ?? 0,
+      emWo,
+      vitorias: vitorias.get(d.id) ?? 0,
+      pontosPro: pontos.get(d.id) ?? 0,
+      etapa: emWo && onde !== "Campeã" ? `${onde} (W.O.)` : onde,
+    };
+  });
 
+  // Na mesma fase, quem saiu por W.O. fica atrás de quem foi eliminada em campo.
   linhas.sort(
     (x, y) =>
       y.fase - x.fase ||
+      Number(x.emWo) - Number(y.emWo) ||
       y.vitorias - x.vitorias ||
       y.pontosPro - x.pontosPro ||
       (nomes.get(x.pairId) ?? "").localeCompare(nomes.get(y.pairId) ?? ""),
@@ -146,6 +157,7 @@ export function rankingFinal(bracket: Bracket): LinhaRanking[] | null {
     const empate =
       anterior !== undefined &&
       anterior.fase === l.fase &&
+      anterior.emWo === l.emWo &&
       anterior.vitorias === l.vitorias &&
       anterior.pontosPro === l.pontosPro;
     if (!empate) posicao = i + 1;

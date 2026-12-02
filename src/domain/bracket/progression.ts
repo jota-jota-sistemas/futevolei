@@ -90,6 +90,12 @@ export function registrarVencedor(
     return { ok: false, erro: { code: "JOGO_NAO_PRONTO" } };
   }
 
+  // Jogo decidido por W.O. (issue #62): o resultado vem da saída da dupla, não
+  // de um placar, então não é reeditado por aqui.
+  if (jogo.wo === true) {
+    return { ok: false, erro: { code: "JOGO_ENCERRADO" } };
+  }
+
   const pairA = jogo.a.pairId as PairId;
   const pairB = jogo.b.pairId as PairId;
 
@@ -166,6 +172,10 @@ export function registrarVencedor(
   if (ehFinalDoCampeonato(jogo)) {
     proximo.campeaId = vencedorId;
   }
+
+  // W.O. (issue #62): se o avanço acabou de colocar uma dupla diante de outra
+  // que está em W.O. (ou vice-versa), esse jogo é decidido na hora.
+  resolverWOs(proximo, agora);
 
   return { ok: true, bracket: proximo };
 }
@@ -281,7 +291,7 @@ function ehFinalDeChaveUnica(jogo: Match): boolean {
  * `side: "grande-final"` mas avançam para a final, então não definem a campeã)
  * ou a final de uma chave única.
  */
-function ehFinalDoCampeonato(jogo: Match): boolean {
+export function ehFinalDoCampeonato(jogo: Match): boolean {
   return (
     (jogo.side === "grande-final" && !jogo.avancaVencedorPara) ||
     ehFinalDeChaveUnica(jogo)
@@ -302,7 +312,7 @@ function slotDefinido(p: Participant): boolean {
  * Posiciona `pairId` no slot (a|b) do jogo de destino, limpando qualquer marca
  * de bye desse slot. Usado para avançar vencedores e encaminhar perdedores.
  */
-function colocarEmSlot(
+export function colocarEmSlot(
   bracket: Bracket,
   ligacao: { matchId: MatchId; slot: "a" | "b" },
   pairId: PairId,
@@ -382,6 +392,9 @@ function invalidarCascata(
   destino.registradoEm = null;
   destino.placarA = null;
   destino.placarB = null;
+  // Um jogo decidido por W.O. deixa de valer junto: é decidido de novo (se
+  // ainda couber) pela resolução de W.O. ao fim da operação.
+  delete destino.wo;
   if (ehFinalDoCampeonato(destino)) {
     bracket.campeaId = null;
   }
@@ -401,7 +414,7 @@ function invalidarCascata(
  * por `matchId`, não por referência), uma clonagem campo a campo é suficiente e
  * determinística.
  */
-function clonarBracket(bracket: Bracket): Bracket {
+export function clonarBracket(bracket: Bracket): Bracket {
   return {
     ...bracket,
     config: { ...bracket.config },
@@ -428,4 +441,92 @@ function clonarMatch(m: Match): Match {
       ? { ...m.encaminhaPerdedorPara }
       : undefined,
   };
+}
+
+// ---------------------------------------------------------------------------
+// W.O. / desistência (issue #62)
+// ---------------------------------------------------------------------------
+
+/** Placar convencional de um jogo de grupo vencido por W.O. */
+export const PLACAR_WO_VENCEDOR = 6;
+export const PLACAR_WO_PERDEDOR = 0;
+
+/**
+ * Decide, EM CASCATA e IN PLACE, todo jogo pendente em que uma das duplas está
+ * em W.O. (`Pair.woEm`) e a outra já está definida: a adversária vence com
+ * `wo = true` e avança como numa vitória normal (na dupla eliminação, a dupla
+ * em W.O. que perde na upper cai na lower e perde de novo). Jogos já decididos
+ * não mudam. Se as DUAS duplas estão em W.O., avança a de melhor seed, só para
+ * a chave não travar. Sem duplas em W.O., não faz nada.
+ *
+ * Opera sobre uma cópia que o chamador já fez (nunca sobre a entrada pública).
+ */
+export function resolverWOs(bracket: Bracket, agora: string): void {
+  const emWo = new Set(bracket.duplas.filter((d) => !!d.woEm).map((d) => d.id));
+  if (emWo.size === 0) return;
+  const seedDe = new Map(bracket.duplas.map((d) => [d.id, d.seed]));
+
+  // Ponto fixo: cada decisão pode definir o adversário de outro jogo (avanço ou
+  // encaminhamento), então repete até nada mudar. Cada passada decide ao menos
+  // um jogo, e há um número finito deles: termina.
+  let mudou = true;
+  while (mudou) {
+    mudou = false;
+    for (const jogo of bracket.matches) {
+      if (jogo.vencedorId !== null) continue; // já decidido: continua valendo
+      const a = jogo.a.pairId;
+      const b = jogo.b.pairId;
+      if (a === null || b === null) continue; // adversário ainda indefinido
+      if (jogo.a.bye === true || jogo.b.bye === true) continue;
+      const aWo = emWo.has(a);
+      const bWo = emWo.has(b);
+      if (!aWo && !bWo) continue;
+
+      let vencedor: PairId;
+      if (aWo && bWo) {
+        const sa = seedDe.get(a) ?? 0;
+        const sb = seedDe.get(b) ?? 0;
+        vencedor = sa !== sb ? (sa < sb ? a : b) : a.localeCompare(b) <= 0 ? a : b;
+      } else {
+        vencedor = aWo ? b : a;
+      }
+      decidirPorWO(bracket, jogo, vencedor, agora);
+      mudou = true;
+    }
+  }
+}
+
+function decidirPorWO(
+  bracket: Bracket,
+  jogo: Match,
+  vencedorId: PairId,
+  agora: string,
+): void {
+  const perdedorId = (jogo.a.pairId === vencedorId ? jogo.b.pairId : jogo.a.pairId) as PairId;
+
+  jogo.vencedorId = vencedorId;
+  jogo.registradoEm = agora;
+  jogo.wo = true;
+
+  if (jogo.side === "grupo") {
+    // Placar convencional: entra na classificação do grupo como qualquer vitória.
+    const venceuA = jogo.a.pairId === vencedorId;
+    jogo.placarA = venceuA ? PLACAR_WO_VENCEDOR : PLACAR_WO_PERDEDOR;
+    jogo.placarB = venceuA ? PLACAR_WO_PERDEDOR : PLACAR_WO_VENCEDOR;
+    return;
+  }
+
+  // Mata-mata: sem placar (descarta um eventual placar parcial ao vivo).
+  jogo.placarA = null;
+  jogo.placarB = null;
+
+  if (jogo.avancaVencedorPara) {
+    colocarEmSlot(bracket, jogo.avancaVencedorPara, vencedorId);
+  }
+  if (jogo.side === "upper" && jogo.encaminhaPerdedorPara) {
+    colocarEmSlot(bracket, jogo.encaminhaPerdedorPara, perdedorId);
+  }
+  if (ehFinalDoCampeonato(jogo)) {
+    bracket.campeaId = vencedorId;
+  }
 }

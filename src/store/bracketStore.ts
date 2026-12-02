@@ -39,6 +39,9 @@ import {
   validarNomesAtletas,
 } from "../domain/pairs/validation";
 import { gerarNomeDupla } from "../domain/pairs/nome";
+import { numerarJogos } from "../domain/bracket/ordenacao";
+import { aplicarWOsPendentes, marcarWO } from "../domain/bracket/wo";
+import { normalizarStatus } from "../domain/campeonatos/status";
 
 import {
   bracketParaLinhas,
@@ -151,6 +154,15 @@ export interface BracketStore {
     ref: CategoryRef,
     colocacoes: Readonly<Record<PairId, number | null>>,
   ): Promise<Result<void>>;
+  /**
+   * Tira a dupla da disputa por desistência/W.O. depois do chaveamento gerado
+   * (issue #62). Devolve o chaveamento já atualizado: a dupla fica marcada
+   * (`woEm`), os jogos pendentes dela viram vitória do adversário e o
+   * adversário avança. Bloqueada (WO_BLOQUEADO) sem chaveamento ou com o
+   * campeonato finalizado; DUPLA_JA_EM_WO se não havia nada a resolver.
+   * Grava só o que mudou (`duplas.wo_em` e os jogos alterados), sem apagar nada.
+   */
+  marcarDuplaWO(ref: CategoryRef, duplaId: PairId): Promise<Result<Bracket>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -239,7 +251,7 @@ export function criarBracketStoreBrowser(
   // id da linha `chaveamentos` por categoria, aprendido ao salvar/carregar.
   const chaveamentoIdPorCategoria = new Map<string, string>();
 
-  return {
+  const store: BracketStore = {
     // -----------------------------------------------------------------------
     // R1.1–R1.4: adicionar dupla
     // -----------------------------------------------------------------------
@@ -880,5 +892,83 @@ export function criarBracketStoreBrowser(
         return erroLeitura();
       }
     },
+
+    // -----------------------------------------------------------------------
+    // Issue #62: dupla em W.O. / desistência depois do chaveamento gerado
+    // -----------------------------------------------------------------------
+    async marcarDuplaWO(
+      ref: CategoryRef,
+      duplaId: PairId,
+    ): Promise<Result<Bracket>> {
+      const client = await obterClient();
+
+      // 1) Campeonato finalizado não aceita mais mudanças no chaveamento.
+      try {
+        const { data, error } = await client
+          .from("campeonatos")
+          .select("status")
+          .eq("id", ref.campeonatoId)
+          .maybeSingle();
+        if (error || !data) return erroLeitura();
+        if (normalizarStatus((data as { status?: unknown }).status) === "finalizado") {
+          return { ok: false, erro: { code: "WO_BLOQUEADO" } };
+        }
+      } catch {
+        return erroLeitura();
+      }
+
+      // 2) Sem chaveamento gerado vale a remoção normal da dupla.
+      const carregado = await store.carregarChaveamento(ref);
+      if (!carregado.ok) return carregado;
+      const atual = carregado.valor;
+      if (atual === null) return { ok: false, erro: { code: "WO_BLOQUEADO" } };
+
+      // 3) Domínio. Se a dupla já estava marcada mas ficou jogo sem resolver (uma
+      //    tentativa anterior caiu no meio), reaplica a resolução para completar.
+      const agora = agoraISO();
+      let proximo: Bracket;
+      let gravarDupla = true;
+      const marcou = marcarWO(atual, duplaId, agora);
+      if (marcou.ok) {
+        // Numera os jogos que passaram a ter as duas duplas definidas (os já
+        // numerados não mudam), como a tela faz depois de cada placar.
+        proximo = numerarJogos(marcou.bracket);
+      } else if (marcou.erro.code === "DUPLA_JA_EM_WO") {
+        const resolvido = aplicarWOsPendentes(atual, agora);
+        if (JSON.stringify(resolvido.matches) === JSON.stringify(atual.matches)) {
+          return marcou; // nada a completar
+        }
+        proximo = numerarJogos(resolvido);
+        gravarDupla = false;
+      } else {
+        return marcou;
+      }
+
+      // 4) Grava: primeiro a marca na dupla, depois só os jogos que mudaram.
+      try {
+        if (gravarDupla) {
+          const { data, error } = await client
+            .from("duplas")
+            .update({ wo_em: agora })
+            .eq("id", duplaId)
+            .eq("categoria_id", ref.categoriaId)
+            .select("id");
+          if (error) return erroPersistencia();
+          // Nenhuma linha: dupla de outra categoria ou sem permissão (RLS).
+          if (((data ?? []) as unknown[]).length === 0) return erroPersistencia();
+        }
+      } catch {
+        return erroPersistencia();
+      }
+
+      const antes = new Map(atual.matches.map((m) => [m.id, JSON.stringify(m)]));
+      const mudados = proximo.matches.filter((m) => antes.get(m.id) !== JSON.stringify(m));
+      const salvo = await store.salvarJogos(ref, mudados, proximo.campeaId);
+      if (!salvo.ok) return salvo;
+
+      return { ok: true, valor: proximo };
+    },
   };
+
+  return store;
 }

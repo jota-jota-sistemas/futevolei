@@ -114,6 +114,49 @@
   .org__dupla--editando {
     display: block;
   }
+  /* Dupla que saiu por desistência/W.O.: continua na lista, marcada. */
+  .org__dupla--wo .org__dupla-nome {
+    opacity: 0.7;
+  }
+  .org__dupla-wo {
+    display: inline-block;
+    margin-left: 0.35rem;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: 999px;
+    background: var(--cor-superficie);
+    color: var(--cor-texto-suave);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    vertical-align: 0.05em;
+  }
+  .org__wo-botao {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0 0.6rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #c0392b;
+    cursor: pointer;
+  }
+  .org__wo-botao:hover {
+    background: var(--cor-superficie);
+  }
+  @media (pointer: fine) {
+    .org__wo-botao {
+      min-height: 2rem;
+    }
+  }
+  .org__dupla-wo-aviso {
+    margin: 0;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
   .org__dupla-edicao {
     display: flex;
     flex-direction: column;
