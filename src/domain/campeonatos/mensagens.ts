@@ -81,6 +81,12 @@ export function mensagemDoErro(erro: CampeonatoErro): string {
       return "Essa pessoa precisa ser organizadora primeiro: em Minha conta, ela usa “Quero ser organizador”.";
     case "ULTIMO_DONO":
       return "O campeonato precisa de ao menos um organizador.";
+    case "STATUS_INCOMPATIVEL":
+      return "O estado atual do campeonato não permite esta ação. Atualize a página e tente de novo.";
+    case "SEM_CHAVEAMENTO":
+      return "Gere o chaveamento de ao menos uma categoria antes de iniciar o campeonato.";
+    case "COM_PLACARES":
+      return "Não dá para voltar para rascunho: já há placares lançados.";
     case "FALHA_PERSISTENCIA":
       return "Falha ao salvar. Tente novamente em instantes.";
     case "FALHA_LEITURA":

@@ -2,6 +2,7 @@
 import Layout from "../../../../layouts/Layout.astro";
 import GuardaAcesso from "../../../../components/GuardaAcesso.astro";
 import OrganizarAtalhos from "../../../../components/OrganizarAtalhos.astro";
+import CicloDeVida from "../../../../components/CicloDeVida.astro";
 import { hrefGerenciarCampeonato } from "../../../../scripts/rotas-gerenciar";
 import { comBase, slugCategoria } from "../../../../utils/url";
 import { carregarEventos, type EventoCarregado } from "../../../../utils/eventos-db";
@@ -71,6 +72,9 @@ const itens = categorias.map((nome) => ({
       temCategorias={itens.length > 0}
     />
 
+    {/* Situação (Rascunho / Em andamento / Finalizado) e botão de iniciar o campeonato. */}
+    <CicloDeVida status={campeonato.status} />
+
     <p class="organizar__aviso" role="note">
       Área restrita a administradores e aos organizadores deste campeonato.
     </p>
@@ -107,6 +111,7 @@ const itens = categorias.map((nome) => ({
   import { criarAuthStoreBrowser } from "../../../../store/authStore";
   import { criarCampeonatoStoreBrowser } from "../../../../store/campeonatoStore";
   import { verificarPosseDoEvento } from "../../../../scripts/posse-evento";
+  import { iniciarCicloDeVida } from "../../../../scripts/organizar/ciclo-vida";
 
   // Administrador: qualquer evento. Organizador: só os dele (o banco confere).
   const campeonatoId = document.querySelector<HTMLElement>("[data-campeonato-id]")?.dataset.campeonatoId;
@@ -115,6 +120,12 @@ const itens = categorias.map((nome) => ({
     permitir: ["admin", "organizador"],
     verificar: verificarPosseDoEvento(criarCampeonatoStoreBrowser(), campeonatoId),
   });
+
+  // Situação do campeonato e botões de iniciar, voltar para rascunho e finalizar.
+  // A guarda de acesso esconde a área de quem não gerencia; o banco (RLS) recusa a escrita.
+  if (campeonatoId) {
+    void iniciarCicloDeVida({ store: criarCampeonatoStoreBrowser(), campeonatoId });
+  }
 </script>
 
 <style>

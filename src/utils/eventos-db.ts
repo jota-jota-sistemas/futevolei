@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Campeonato, Torneio } from "../types";
+import { normalizarStatus, type StatusCampeonato } from "../domain/campeonatos/status";
 import { chaveTexto } from "./texto";
 import { torneioParaCampeonato } from "./torneios";
 
@@ -29,6 +30,8 @@ export interface EventoCarregado extends Campeonato {
   categoriasBanco: string[];
   /** Há ao menos um chaveamento gerado em alguma categoria do evento. */
   temChaveamento: boolean;
+  /** Ciclo de vida: no rascunho o público não vê o chaveamento em "Acompanhar partidas". */
+  status: StatusCampeonato;
 }
 
 type Embutido<T> = T | T[] | null;
@@ -57,11 +60,13 @@ export interface LinhaEventoDb {
   inscricao: string | null;
   fonte: string | null;
   listado: boolean | null;
+  /** Ausente (banco sem a migração) ou inválido vira "rascunho". */
+  status?: string | null;
   categorias: LinhaCategoria[] | null;
 }
 
 const COLUNAS =
-  "id, id_origem, nome, data, data_fim, cidade, uf, endereco, preco, preco_texto, local, foto, descricao, instagram, inscricao, fonte, listado, categorias(nome, chaveamentos(id))";
+  "id, id_origem, nome, data, data_fim, cidade, uf, endereco, preco, preco_texto, local, foto, descricao, instagram, inscricao, fonte, listado, status, categorias(nome, chaveamentos(id))";
 
 function temItem<T>(valor: Embutido<T> | undefined): boolean {
   if (Array.isArray(valor)) return valor.length > 0;
@@ -106,6 +111,7 @@ export function linhaParaEvento(linha: LinhaEventoDb): EventoCarregado {
     idOrigem: linha.id_origem ?? null,
     categoriasBanco,
     temChaveamento: (linha.categorias ?? []).some((c) => temItem(c?.chaveamentos)),
+    status: normalizarStatus(linha.status),
   };
 }
 
@@ -176,7 +182,8 @@ async function consultar(opcoes: OpcoesCarregar): Promise<EventoCarregado[]> {
     throw new Error(
       `Não foi possível carregar os eventos do banco (${error.message}). ` +
         "Confira PUBLIC_SUPABASE_URL, PUBLIC_SUPABASE_ANON_KEY, se o banco está acessível " +
-        "e se supabase/migracao-eventos.sql e supabase/seed-eventos.sql foram aplicados."
+        "e se supabase/migracao-eventos.sql, supabase/seed-eventos.sql e " +
+        "supabase/migracao-status-campeonato.sql foram aplicados."
     );
   }
 

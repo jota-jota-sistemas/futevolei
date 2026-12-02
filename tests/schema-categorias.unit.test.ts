@@ -9,7 +9,14 @@ const schema = ler("schema.sql");
 const migracao = ler("migracao-categorias-organizador.sql");
 
 const marca = "-- CATEGORIAS: PROTEÇÃO DE REMOÇÃO";
-const bloco = (texto: string) => texto.slice(texto.indexOf(marca)).trim();
+const marcaSeguinte = "-- CICLO DE VIDA DO CAMPEONATO";
+// Do marcador até o bloco seguinte (ciclo de vida), se houver.
+const bloco = (texto: string) => {
+  const ini = texto.indexOf(marca);
+  const prox = texto.indexOf(marcaSeguinte);
+  const fim = prox > ini ? prox : texto.length;
+  return texto.slice(ini, fim).replace(/\n-- -+\s*$/, "").trim();
+};
 const semComentarios = (texto: string) =>
   texto
     .split("\n")

@@ -62,6 +62,14 @@ describe("linhaParaEvento", () => {
     expect(linhaParaEvento(linha({ categorias: null })).temChaveamento).toBe(false);
   });
 
+  it("status: lê os três estados; ausente ou inválido vira rascunho", () => {
+    expect(linhaParaEvento(linha({ status: "em_andamento" })).status).toBe("em_andamento");
+    expect(linhaParaEvento(linha({ status: "finalizado" })).status).toBe("finalizado");
+    expect(linhaParaEvento(linha({ status: "rascunho" })).status).toBe("rascunho");
+    expect(linhaParaEvento(linha()).status).toBe("rascunho");
+    expect(linhaParaEvento(linha({ status: "qualquer" })).status).toBe("rascunho");
+  });
+
   it("linha antiga sem cidade usa o texto de local", () => {
     const e = linhaParaEvento(
       linha({ cidade: null, uf: null, endereco: null, local: "Morumbi, São Paulo", data_fim: null })

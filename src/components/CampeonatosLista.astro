@@ -238,6 +238,15 @@ import CampeonatoForm from "./CampeonatoForm.astro";
     background: var(--cor-destaque);
     color: var(--cor-destaque-contraste);
   }
+  /* Situação do campeonato: em andamento em destaque suave, finalizado escuro. */
+  .cl-chip--status-em-andamento {
+    background: var(--cor-destaque-suave);
+    color: var(--cor-destaque-texto);
+  }
+  .cl-chip--status-finalizado {
+    background: var(--cor-escuro);
+    color: var(--cor-texto-claro);
+  }
 
   /* Filtros por situação: chips de alternância (aria-pressed). */
   .cl-filtro {

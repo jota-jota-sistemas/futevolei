@@ -1,0 +1,161 @@
+---
+// Situação do campeonato (Rascunho / Em andamento / Finalizado) e os botões do
+// ciclo de vida. A lógica fica em scripts/organizar/ciclo-vida.ts; aqui só a
+// marcação. Os botões nascem escondidos e o script mostra os que valem.
+import { rotuloStatus, type StatusCampeonato } from "../domain/campeonatos/status";
+
+interface Props {
+  status: StatusCampeonato;
+}
+
+const { status } = Astro.props;
+---
+
+<section class="ciclo" data-ciclo data-status={status} aria-label="Situação do campeonato">
+  <p class="ciclo__linha">
+    <span class="ciclo__rotulo">Situação</span>
+    <span class="ciclo__selo" data-ciclo-selo data-status={status}>{rotuloStatus(status)}</span>
+  </p>
+  <p class="ciclo__ajuda" data-ciclo-ajuda></p>
+
+  <div class="ciclo__acoes">
+    <button type="button" class="btn-destaque ciclo__botao" data-ciclo-iniciar hidden>
+      Iniciar campeonato
+    </button>
+    <button type="button" class="ciclo__botao ciclo__botao--sec" data-ciclo-voltar hidden>
+      Voltar para rascunho
+    </button>
+    <button type="button" class="btn-destaque ciclo__botao" data-ciclo-finalizar hidden>
+      Finalizar campeonato
+    </button>
+  </div>
+
+  <div class="ciclo__confirmacao" data-ciclo-confirmacao role="alert" hidden>
+    <p class="ciclo__confirmacao-texto" data-ciclo-confirmacao-texto></p>
+    <div class="ciclo__acoes">
+      <button type="button" class="btn-destaque ciclo__botao" data-ciclo-confirmar>Confirmar</button>
+      <button type="button" class="ciclo__botao ciclo__botao--sec" data-ciclo-cancelar>Cancelar</button>
+    </div>
+  </div>
+
+  <p class="ciclo__status" data-ciclo-status role="status" aria-live="polite" hidden></p>
+</section>
+
+<style>
+  .ciclo {
+    margin: 0 0 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: 12px;
+    background: var(--cor-superficie);
+  }
+
+  .ciclo__linha {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0;
+  }
+
+  .ciclo__rotulo {
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--cor-texto-suave);
+  }
+
+  .ciclo__selo {
+    padding: 0.2rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    border: 1.5px solid var(--cor-borda);
+    color: var(--cor-texto);
+  }
+
+  .ciclo__selo[data-status="em_andamento"] {
+    border-color: var(--cor-destaque);
+    background: var(--cor-destaque-suave);
+    color: var(--cor-destaque-texto);
+  }
+
+  .ciclo__selo[data-status="finalizado"] {
+    border-color: var(--cor-escuro);
+    background: var(--cor-escuro);
+    color: var(--cor-texto-claro);
+  }
+
+  .ciclo__ajuda {
+    margin: 0.6rem 0 0;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: var(--cor-texto-suave);
+  }
+
+  .ciclo__acoes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.8rem;
+  }
+
+  .ciclo__acoes:empty {
+    display: none;
+  }
+
+  .ciclo__botao {
+    min-height: 44px; /* alvo de toque confortável */
+  }
+
+  .ciclo__botao--sec {
+    padding: 0.65rem 1.2rem;
+    border: 1.5px solid var(--cor-escuro);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--cor-escuro);
+    font-size: 0.95rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .ciclo__botao--sec:hover {
+    background: var(--cor-escuro);
+    color: var(--cor-texto-claro);
+  }
+
+  .ciclo__botao[hidden],
+  .ciclo__confirmacao[hidden],
+  .ciclo__status[hidden] {
+    display: none;
+  }
+
+  .ciclo__botao[disabled] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .ciclo__confirmacao {
+    margin-top: 0.9rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--cor-borda);
+    border-left: 4px solid var(--cor-destaque);
+    border-radius: 8px;
+    background: var(--cor-destaque-suave);
+  }
+
+  .ciclo__confirmacao-texto {
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.5;
+  }
+
+  .ciclo__status {
+    margin: 0.8rem 0 0;
+    font-size: 0.95rem;
+  }
+
+  .ciclo__status[data-tipo="erro"] {
+    color: var(--cor-erro);
+  }
+</style>

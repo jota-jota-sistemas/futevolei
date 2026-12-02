@@ -9,6 +9,8 @@
 // O erro tem tipo PRÓPRIO (como o de jogadores): não entra no `DomainError` do
 // chaveamento.
 
+import type { StatusCampeonato } from "./status";
+
 export type CampeonatoId = string;
 
 /** Campeonato como o gerenciamento o enxerga (já persistido). */
@@ -29,6 +31,8 @@ export interface CampeonatoRegistro {
   listado: boolean;
   /** false = arquivado (some de tudo no site). */
   ativo: boolean;
+  /** Ciclo de vida: rascunho (público não vê o chaveamento), em andamento ou finalizado. */
+  status: StatusCampeonato;
   /** Origem do registro: "manual" para os criados na área de gerenciamento. */
   fonte: string | null;
   criadoEm: string;
@@ -99,6 +103,9 @@ export type CampeonatoErro =
   | { code: "EMAIL_INVALIDO" } // e-mail do dono mal formado
   | { code: "NAO_ORGANIZADOR" } // o e-mail ainda não é de um organizador
   | { code: "ULTIMO_DONO" } // o campeonato não pode ficar sem organizador
+  | { code: "STATUS_INCOMPATIVEL" } // o estado atual não permite a transição pedida
+  | { code: "SEM_CHAVEAMENTO" } // iniciar exige ao menos um chaveamento gerado
+  | { code: "COM_PLACARES" } // voltar para rascunho exige zero placares lançados
   | { code: "FALHA_PERSISTENCIA" } // erro de escrita
   | { code: "FALHA_LEITURA" }; // erro de leitura
 
