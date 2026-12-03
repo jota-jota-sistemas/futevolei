@@ -6,10 +6,30 @@ import {
   normalizarEmail,
   podeGerenciar,
   validarEmail,
+  validarSenha,
 } from "../src/domain/auth/validation";
 import { ehViolacaoUnicidade, mapearErroAuth, mensagemAuth } from "../src/domain/auth/mensagens";
 
 const sessao = { userId: "u1", email: "a@b.com" };
+
+describe("senha", () => {
+  it("aceita de 6 a 72 bytes e rejeita fora disso", () => {
+    expect(validarSenha("12345")).toBe(false);
+    expect(validarSenha("123456")).toBe(true);
+    expect(validarSenha("a".repeat(72))).toBe(true);
+    expect(validarSenha("a".repeat(73))).toBe(false);
+    expect(validarSenha("")).toBe(false);
+  });
+
+  it("conta bytes, não caracteres (acentos e emojis ocupam mais)", () => {
+    expect(validarSenha("é".repeat(36))).toBe(true); // 72 bytes
+    expect(validarSenha("é".repeat(37))).toBe(false); // 74 bytes
+  });
+
+  it("não aparara espaços: fazem parte da senha", () => {
+    expect(validarSenha("      ")).toBe(true);
+  });
+});
 
 describe("e-mail", () => {
   it("normaliza para minúsculas e sem espaços nas pontas", () => {
@@ -95,6 +115,10 @@ describe("mapeamento de erros", () => {
     expect(mapearErroAuth({ code: "over_email_send_rate_limit" }).code).toBe("LIMITE_ENVIOS");
     expect(mapearErroAuth({ code: "email_address_invalid" }).code).toBe("EMAIL_INVALIDO");
     expect(mapearErroAuth({ name: "AuthRetryableFetchError" }).code).toBe("FALHA_REDE");
+    expect(mapearErroAuth({ code: "invalid_credentials", status: 400 }).code).toBe("CREDENCIAIS_INVALIDAS");
+    expect(mapearErroAuth({ message: "Invalid login credentials" }).code).toBe("CREDENCIAIS_INVALIDAS");
+    expect(mapearErroAuth({ code: "email_not_confirmed" }).code).toBe("EMAIL_NAO_CONFIRMADO");
+    expect(mapearErroAuth({ code: "weak_password" }).code).toBe("SENHA_INVALIDA");
     expect(mapearErroAuth({ message: "boom" }).code).toBe("FALHA_AUTENTICACAO");
     expect(mapearErroAuth(null).code).toBe("FALHA_AUTENTICACAO");
   });

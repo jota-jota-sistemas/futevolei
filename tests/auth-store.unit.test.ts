@@ -14,6 +14,10 @@ interface Opcoes {
   update?: { data: unknown; error: unknown };
   otp?: { error: unknown };
   oauth?: { error: unknown };
+  senha?: { error: unknown };
+  signUp?: { data: unknown; error: unknown };
+  reset?: { error: unknown };
+  usuario?: { error: unknown };
   lancar?: boolean;
 }
 
@@ -37,6 +41,10 @@ function fake(o: Opcoes = {}) {
     }),
     signInWithOtp: vi.fn(async (a: unknown) => (reg("otp", a), o.otp ?? { error: null })),
     signInWithOAuth: vi.fn(async (a: unknown) => (reg("oauth", a), o.oauth ?? { error: null })),
+    signInWithPassword: vi.fn(async (a: unknown) => (reg("senha", a), o.senha ?? { error: null })),
+    signUp: vi.fn(async (a: unknown) => (reg("signUp", a), o.signUp ?? { data: { session: null }, error: null })),
+    resetPasswordForEmail: vi.fn(async (...a: unknown[]) => (reg("reset", a), o.reset ?? { error: null })),
+    updateUser: vi.fn(async (a: unknown) => (reg("usuario", a), o.usuario ?? { error: null })),
     signOut: vi.fn(async () => ({ error: null })),
     onAuthStateChange: vi.fn((cb: (e: string, s: unknown) => void) => {
       reg("onChange", cb);
@@ -58,7 +66,10 @@ function fake(o: Opcoes = {}) {
 const url = (v?: string) => `https://site/entrar${v ? `?volta=${v}` : ""}`;
 const store = (o?: Opcoes) => {
   const f = fake(o);
-  return { ...f, s: criarAuthStoreBrowser(f.client, { urlRetorno: url }) };
+  return {
+    ...f,
+    s: criarAuthStoreBrowser(f.client, { urlRetorno: url, urlRedefinir: () => "https://site/redefinir-senha" }),
+  };
 };
 
 describe("login", () => {
@@ -95,6 +106,115 @@ describe("login", () => {
     const { s, auth } = store();
     auth.signInWithOAuth.mockRejectedValueOnce(new Error("x"));
     expect(await s.entrarComGoogle()).toEqual({ ok: false, erro: { code: "FALHA_REDE" } });
+  });
+});
+
+describe("senha", () => {
+  it("entrar: normaliza o e-mail e não altera a senha", async () => {
+    const { s, chamadas } = store();
+    expect((await s.entrarComSenha(" Ana@Exemplo.COM ", " senha 1 ")).ok).toBe(true);
+    expect(chamadas.senha[0]).toEqual({ email: "ana@exemplo.com", password: " senha 1 " });
+  });
+
+  it("entrar: e-mail ou senha inválidos nem chamam a rede", async () => {
+    const { s, auth } = store();
+    expect(await s.entrarComSenha("ana", "123456")).toEqual({ ok: false, erro: { code: "EMAIL_INVALIDO" } });
+    expect(await s.entrarComSenha("a@b.com", "123")).toEqual({ ok: false, erro: { code: "CREDENCIAIS_INVALIDAS" } });
+    expect(auth.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("entrar: credenciais erradas e e-mail não confirmado", async () => {
+    const errada = store({ senha: { error: { code: "invalid_credentials", status: 400 } } });
+    expect(await errada.s.entrarComSenha("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "CREDENCIAIS_INVALIDAS" } });
+    const pendente = store({ senha: { error: { code: "email_not_confirmed", status: 400 } } });
+    expect(await pendente.s.entrarComSenha("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "EMAIL_NAO_CONFIRMADO" } });
+  });
+
+  it("entrar: falha de rede vira FALHA_REDE, sem lançar", async () => {
+    const { s, auth } = store();
+    auth.signInWithPassword.mockRejectedValueOnce(new Error("x"));
+    expect(await s.entrarComSenha("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "FALHA_REDE" } });
+  });
+
+  it("criar conta: usa o retorno e pede para confirmar o e-mail (sem sessão)", async () => {
+    const { s, chamadas } = store();
+    const r = await s.criarConta("  Ana@Exemplo.COM ", "123456", "/conta");
+    expect(r).toEqual({ ok: true, valor: { confirmarEmail: true } });
+    expect(chamadas.signUp[0]).toEqual({
+      email: "ana@exemplo.com",
+      password: "123456",
+      options: { emailRedirectTo: "https://site/entrar?volta=/conta" },
+    });
+  });
+
+  it("criar conta: com sessão (confirmação desligada) não pede confirmação", async () => {
+    const { s } = store({ signUp: { data: { session: { user: { id: "u1" } } }, error: null } });
+    expect(await s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: false } });
+  });
+
+  it("criar conta: e-mail já cadastrado recebe a mesma resposta neutra", async () => {
+    // Com a confirmação ligada o Supabase responde sem erro e sem sessão.
+    const ligada = store({ signUp: { data: { session: null, user: { identities: [] } }, error: null } });
+    expect(await ligada.s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: true } });
+    // Com ela desligada responde com erro `user_already_exists`.
+    const desligada = store({ signUp: { data: null, error: { code: "user_already_exists", status: 422 } } });
+    expect(await desligada.s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: true } });
+  });
+
+  it("criar conta: e-mail ou senha inválidos nem chamam a rede; senha fraca do provedor", async () => {
+    const { s, auth } = store();
+    expect(await s.criarConta("ana", "123456")).toEqual({ ok: false, erro: { code: "EMAIL_INVALIDO" } });
+    expect(await s.criarConta("a@b.com", "123")).toEqual({ ok: false, erro: { code: "SENHA_INVALIDA" } });
+    expect(auth.signUp).not.toHaveBeenCalled();
+    const fraca = store({ signUp: { data: null, error: { code: "weak_password", status: 422 } } });
+    expect(await fraca.s.criarConta("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "SENHA_INVALIDA" } });
+  });
+
+  it("criar conta: limite de envios e falha de rede", async () => {
+    const lim = store({ signUp: { data: null, error: { status: 429, message: "rate limit" } } });
+    expect(await lim.s.criarConta("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "LIMITE_ENVIOS" } });
+    const { s, auth } = store();
+    auth.signUp.mockRejectedValueOnce(new Error("x"));
+    expect(await s.criarConta("a@b.com", "123456")).toEqual({ ok: false, erro: { code: "FALHA_REDE" } });
+  });
+
+  it("pedir redefinição: normaliza o e-mail e usa a página de redefinição", async () => {
+    const { s, chamadas } = store();
+    expect((await s.pedirRedefinicaoSenha(" Ana@Exemplo.COM ")).ok).toBe(true);
+    expect(chamadas.reset[0]).toEqual(["ana@exemplo.com", { redirectTo: "https://site/redefinir-senha" }]);
+  });
+
+  it("pedir redefinição: e-mail inválido, limite de envios e rede", async () => {
+    const { s, auth } = store();
+    expect(await s.pedirRedefinicaoSenha("ana")).toEqual({ ok: false, erro: { code: "EMAIL_INVALIDO" } });
+    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    const lim = store({ reset: { error: { status: 429, message: "rate limit" } } });
+    expect(await lim.s.pedirRedefinicaoSenha("a@b.com")).toEqual({ ok: false, erro: { code: "LIMITE_ENVIOS" } });
+    auth.resetPasswordForEmail.mockRejectedValueOnce(new Error("x"));
+    expect(await s.pedirRedefinicaoSenha("a@b.com")).toEqual({ ok: false, erro: { code: "FALHA_REDE" } });
+  });
+
+  it("definir senha: atualiza a conta logada", async () => {
+    const { s, chamadas } = store();
+    expect((await s.definirSenha("nova123")).ok).toBe(true);
+    expect(chamadas.usuario[0]).toEqual({ password: "nova123" });
+  });
+
+  it("definir senha: senha inválida e visitante nem chamam a rede", async () => {
+    const { s, auth } = store();
+    expect(await s.definirSenha("123")).toEqual({ ok: false, erro: { code: "SENHA_INVALIDA" } });
+    const visitante = store({ session: null });
+    expect(await visitante.s.definirSenha("nova123")).toEqual({ ok: false, erro: { code: "NAO_AUTENTICADO" } });
+    expect(auth.updateUser).not.toHaveBeenCalled();
+    expect(visitante.auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("definir senha: erro do provedor e falha de rede", async () => {
+    const igual = store({ usuario: { error: { code: "same_password", status: 422 } } });
+    expect(await igual.s.definirSenha("nova123")).toEqual({ ok: false, erro: { code: "SENHA_INVALIDA" } });
+    const { s, auth } = store();
+    auth.updateUser.mockRejectedValueOnce(new Error("x"));
+    expect(await s.definirSenha("nova123")).toEqual({ ok: false, erro: { code: "FALHA_REDE" } });
   });
 });
 

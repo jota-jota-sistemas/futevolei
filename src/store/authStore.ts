@@ -12,7 +12,7 @@ import type { Session, SupabaseClient } from "@supabase/supabase-js";
 
 import type { Perfil, ResultadoAuth, Sessao } from "../domain/auth/types";
 import { ehViolacaoUnicidade, mapearErroAuth } from "../domain/auth/mensagens";
-import { validarEmail } from "../domain/auth/validation";
+import { validarEmail, validarSenha } from "../domain/auth/validation";
 import { comBase } from "../utils/url";
 
 // ---------------------------------------------------------------------------
@@ -24,6 +24,22 @@ export interface AuthStore {
   entrarComGoogle(volta?: string): Promise<ResultadoAuth<void>>;
   /** Envia o link mágico para o e-mail informado. */
   entrarComLinkMagico(email: string, volta?: string): Promise<ResultadoAuth<void>>;
+  /** Entra com e-mail e senha. */
+  entrarComSenha(email: string, senha: string): Promise<ResultadoAuth<void>>;
+  /**
+   * Cria a conta com e-mail e senha. `confirmarEmail` é true quando não há
+   * sessão ainda (o e-mail precisa ser confirmado). Também é true para um
+   * e-mail já cadastrado, para não revelar quais e-mails existem.
+   */
+  criarConta(
+    email: string,
+    senha: string,
+    volta?: string
+  ): Promise<ResultadoAuth<{ confirmarEmail: boolean }>>;
+  /** Envia o link para redefinir a senha (página /redefinir-senha). */
+  pedirRedefinicaoSenha(email: string): Promise<ResultadoAuth<void>>;
+  /** Define ou altera a senha da conta logada (inclusive a de recuperação). */
+  definirSenha(senha: string): Promise<ResultadoAuth<void>>;
   sair(): Promise<ResultadoAuth<void>>;
   /** Sessão atual (null = visitante). */
   sessaoAtual(): Promise<ResultadoAuth<Sessao | null>>;
@@ -82,6 +98,11 @@ export function urlDeRetorno(volta?: string): string {
   return volta ? `${base}?volta=${encodeURIComponent(volta)}` : base;
 }
 
+/** Página do link de redefinição de senha (/redefinir-senha). */
+export function urlRedefinirSenha(): string {
+  return `${window.location.origin}${comBase("/redefinir-senha")}`;
+}
+
 /** Código do Postgres para violação de chave estrangeira (jogador inexistente). */
 const PG_FK_VIOLATION = "23503";
 
@@ -97,7 +118,7 @@ async function clientePublicoPadrao(): Promise<SupabaseClient> {
 
 export function criarAuthStoreBrowser(
   client?: SupabaseClient,
-  opcoes?: { urlRetorno?: (volta?: string) => string }
+  opcoes?: { urlRetorno?: (volta?: string) => string; urlRedefinir?: () => string }
 ): AuthStore {
   let cache: SupabaseClient | null = client ?? null;
   async function obterClient(): Promise<SupabaseClient> {
@@ -105,6 +126,7 @@ export function criarAuthStoreBrowser(
     return cache;
   }
   const retorno = opcoes?.urlRetorno ?? urlDeRetorno;
+  const retornoRedefinir = opcoes?.urlRedefinir ?? urlRedefinirSenha;
 
   /** Sessão atual ou erro (usada pelas operações que exigem login). */
   async function exigirSessao(c: SupabaseClient): Promise<Sessao | null> {
@@ -160,6 +182,76 @@ export function criarAuthStoreBrowser(
           email: valido,
           options: { emailRedirectTo: retorno(volta), shouldCreateUser: true },
         });
+        if (error) return { ok: false, erro: mapearErroAuth(error) };
+        return { ok: true, valor: undefined };
+      } catch {
+        return falha("FALHA_REDE");
+      }
+    },
+
+    async entrarComSenha(email, senha) {
+      const valido = validarEmail(email);
+      if (valido === null) return { ok: false, erro: { code: "EMAIL_INVALIDO" } };
+      // Aqui qualquer senha fora do tamanho vira "credenciais incorretas" (não
+      // orienta quem tenta adivinhar), sem chamar a rede.
+      if (!validarSenha(senha)) return { ok: false, erro: { code: "CREDENCIAIS_INVALIDAS" } };
+      try {
+        const c = await obterClient();
+        const { error } = await c.auth.signInWithPassword({ email: valido, password: senha });
+        if (error) return { ok: false, erro: mapearErroAuth(error) };
+        return { ok: true, valor: undefined };
+      } catch {
+        return falha("FALHA_REDE");
+      }
+    },
+
+    async criarConta(email, senha, volta) {
+      const valido = validarEmail(email);
+      if (valido === null) return { ok: false, erro: { code: "EMAIL_INVALIDO" } };
+      if (!validarSenha(senha)) return { ok: false, erro: { code: "SENHA_INVALIDA" } };
+      try {
+        const c = await obterClient();
+        const { data, error } = await c.auth.signUp({
+          email: valido,
+          password: senha,
+          options: { emailRedirectTo: retorno(volta) },
+        });
+        if (error) {
+          // E-mail já cadastrado (com a confirmação de e-mail desligada): resposta
+          // neutra, igual à de uma conta nova, para não revelar quem tem conta.
+          if (error.code === "user_already_exists") {
+            return { ok: true, valor: { confirmarEmail: true } };
+          }
+          return { ok: false, erro: mapearErroAuth(error) };
+        }
+        return { ok: true, valor: { confirmarEmail: !data?.session } };
+      } catch {
+        return falha("FALHA_REDE");
+      }
+    },
+
+    async pedirRedefinicaoSenha(email) {
+      const valido = validarEmail(email);
+      if (valido === null) return { ok: false, erro: { code: "EMAIL_INVALIDO" } };
+      try {
+        const c = await obterClient();
+        const { error } = await c.auth.resetPasswordForEmail(valido, {
+          redirectTo: retornoRedefinir(),
+        });
+        if (error) return { ok: false, erro: mapearErroAuth(error) };
+        return { ok: true, valor: undefined };
+      } catch {
+        return falha("FALHA_REDE");
+      }
+    },
+
+    async definirSenha(senha) {
+      if (!validarSenha(senha)) return { ok: false, erro: { code: "SENHA_INVALIDA" } };
+      try {
+        const c = await obterClient();
+        const sessao = await exigirSessao(c);
+        if (!sessao) return falha("NAO_AUTENTICADO");
+        const { error } = await c.auth.updateUser({ password: senha });
         if (error) return { ok: false, erro: mapearErroAuth(error) };
         return { ok: true, valor: undefined };
       } catch {

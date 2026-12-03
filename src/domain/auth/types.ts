@@ -20,6 +20,9 @@ export interface Perfil {
 
 export type AuthErroCode =
   | "EMAIL_INVALIDO"
+  | "SENHA_INVALIDA"
+  | "CREDENCIAIS_INVALIDAS"
+  | "EMAIL_NAO_CONFIRMADO"
   | "LIMITE_ENVIOS"
   | "FALHA_REDE"
   | "FALHA_AUTENTICACAO"

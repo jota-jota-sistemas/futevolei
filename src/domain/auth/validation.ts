@@ -22,6 +22,20 @@ export function validarEmail(texto: string): string | null {
   return EMAIL_FORMA.test(email) ? email : null;
 }
 
+/** Tamanho da senha: mínimo do Supabase (padrão) e máximo do bcrypt (72 bytes). */
+export const SENHA_MIN = 6;
+export const SENHA_MAX = 72;
+
+/**
+ * A senha tem tamanho aceitável? Não altera o texto (espaços fazem parte da
+ * senha). O máximo é em bytes UTF-8, pois o bcrypt trunca/recusa acima de 72.
+ */
+export function validarSenha(texto: string): boolean {
+  if (typeof texto !== "string") return false;
+  if (texto.length < SENHA_MIN) return false;
+  return new TextEncoder().encode(texto).length <= SENHA_MAX;
+}
+
 /**
  * Decide o acesso à área de gerenciamento. `admin` e `organizador` são o
  * resultado da consulta ao banco (eh_admin() e eh_organizador()); sem sessão

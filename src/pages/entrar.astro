@@ -7,12 +7,12 @@ import { comBase } from "../utils/url";
 
 <Layout
   titulo="Entrar — Pingo Futevôlei"
-  descricao="Receba um link de acesso por e-mail para entrar."
+  descricao="Entre com e-mail e senha ou receba um link de acesso por e-mail."
   noindex
 >
   <PaginaTopo
     titulo="Entrar"
-    subtitulo="Informe seu e-mail e receba um link de acesso."
+    subtitulo="Entre com e-mail e senha, crie uma conta ou receba um link de acesso."
     voltarHref={comBase("/")}
     voltarTexto="Voltar aos eventos"
   />
@@ -25,8 +25,8 @@ import { comBase } from "../utils/url";
         {/* Login com Google desativado por ora (a configuração do provedor não
             ficou pronta). Para reativar: devolver o botão com `data-google`; o
             script e a store já tratam o clique. */}
-        <form class="entrar__form" data-form-link novalidate>
-          <label for="email-entrar">E-mail para receber o link</label>
+        <form class="entrar__form" data-form-entrar novalidate>
+          <label for="email-entrar">E-mail</label>
           <input
             id="email-entrar"
             class="entrar__campo"
@@ -38,8 +38,24 @@ import { comBase } from "../utils/url";
             data-email
             required
           />
-          <button type="submit" class="btn-destaque entrar__enviar" data-enviar-link>
-            Enviar link de acesso
+          <label for="senha-entrar">Senha</label>
+          <input
+            id="senha-entrar"
+            class="entrar__campo"
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            minlength="6"
+            maxlength="72"
+            data-senha
+          />
+          <button type="submit" class="btn-destaque entrar__enviar" data-entrar-senha>Entrar</button>
+          <button type="button" class="entrar__secundario" data-criar-conta>Criar conta</button>
+          <button type="button" class="entrar__link" data-esqueci>Esqueci minha senha</button>
+
+          <p class="entrar__ou">ou</p>
+          <button type="button" class="entrar__secundario" data-enviar-link>
+            Enviar link de acesso, sem senha
           </button>
         </form>
 
@@ -74,6 +90,39 @@ import { comBase } from "../utils/url";
     color: var(--cor-texto-suave);
   }
 
+  .entrar__secundario {
+    min-height: 44px;
+    padding: 0.5rem 1.1rem;
+    font: inherit;
+    font-weight: 700;
+    color: var(--cor-texto);
+    background: var(--cor-superficie);
+    border: 1px solid var(--cor-texto-suave);
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .entrar__link {
+    min-height: 44px;
+    padding: 0;
+    font: inherit;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--cor-destaque-texto);
+    background: none;
+    border: 0;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .entrar__ou {
+    margin: 0.25rem 0 0;
+    text-align: center;
+    color: var(--cor-texto-suave);
+  }
+
+  .entrar__secundario:disabled,
+  .entrar__link:disabled,
   .entrar__enviar:disabled {
     opacity: 0.6;
     cursor: wait;

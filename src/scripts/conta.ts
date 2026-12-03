@@ -1,6 +1,6 @@
 // src/scripts/conta.ts
 //
-// Tela /conta ("Minha conta"): dados da conta, vínculo com um jogador
+// Tela /conta ("Minha conta"): dados da conta, senha, vínculo com um jogador
 // cadastrado e botão de sair. Quem não está logado vai para /entrar.
 
 import type { AuthStore } from "../store/authStore";
@@ -8,6 +8,7 @@ import type { JogadorStore } from "../store/jogadorStore";
 import type { Jogador } from "../domain/jogadores/types";
 import type { Perfil } from "../domain/auth/types";
 import { mensagemAuth } from "../domain/auth/mensagens";
+import { validarSenha } from "../domain/auth/validation";
 import { hrefEntrar, hrefConta } from "./rotas-auth";
 import { hrefGerenciar, hrefGerenciarCampeonatos } from "./rotas-gerenciar";
 import { comBase, hrefPerfilJogador } from "../utils/url";
@@ -200,6 +201,40 @@ export async function iniciarConta(opcoes: OpcoesConta): Promise<void> {
     perfil = r.valor;
     dizer("Vínculo removido.");
     desenharVinculo();
+  });
+
+  // ---- Senha: quem entrou pelo link mágico pode criar uma; quem já tem, trocar ----
+  const formSenha = q<HTMLFormElement>("[data-senha-form]");
+  const campoSenha = q<HTMLInputElement>("[data-senha-nova]");
+  const campoConfirma = q<HTMLInputElement>("[data-senha-confirma]");
+  const botaoSenha = q<HTMLButtonElement>("[data-senha-salvar]");
+  const msgSenha = q("[data-senha-msg]");
+
+  formSenha?.addEventListener("submit", async (evento) => {
+    evento.preventDefault();
+    if (!campoSenha || !campoConfirma) return;
+    const dizerSenha = (texto: string) => {
+      if (msgSenha) msgSenha.textContent = texto;
+    };
+    const nova = campoSenha.value;
+    if (!validarSenha(nova)) {
+      dizerSenha(mensagemAuth({ code: "SENHA_INVALIDA" }));
+      return;
+    }
+    if (nova !== campoConfirma.value) {
+      dizerSenha("As senhas não são iguais.");
+      return;
+    }
+    if (botaoSenha) botaoSenha.disabled = true;
+    const r = await store.definirSenha(nova);
+    if (botaoSenha) botaoSenha.disabled = false;
+    if (!r.ok) {
+      dizerSenha(mensagemAuth(r.erro));
+      return;
+    }
+    campoSenha.value = "";
+    campoConfirma.value = "";
+    dizerSenha("Senha salva. Agora você também pode entrar com e-mail e senha.");
   });
 
   q<HTMLButtonElement>("[data-sair]")?.addEventListener("click", async () => {

@@ -45,6 +45,38 @@ import { comBase } from "../utils/url";
         </Cartao>
       </div>
 
+      <Cartao titulo="Senha" id="senha">
+        <p class="conta__vinculo">
+          Defina uma senha para entrar com e-mail e senha, além do link de acesso por e-mail.
+        </p>
+        <form class="conta__form" data-senha-form novalidate>
+          <label for="conta-senha-nova">Nova senha</label>
+          <input
+            id="conta-senha-nova"
+            class="conta__select"
+            type="password"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-senha-nova
+            required
+          />
+          <label for="conta-senha-confirma">Repita a nova senha</label>
+          <input
+            id="conta-senha-confirma"
+            class="conta__select"
+            type="password"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-senha-confirma
+            required
+          />
+          <button type="submit" class="btn-destaque conta__botao" data-senha-salvar>Salvar senha</button>
+        </form>
+        <p class="conta__msg" data-senha-msg role="status" aria-live="polite"></p>
+      </Cartao>
+
       <Cartao titulo="Vínculo com jogador" id="vinculo-jogador">
         <p class="conta__vinculo" data-vinculo-atual></p>
         <div class="conta__form" data-vinculo-form>
