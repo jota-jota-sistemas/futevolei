@@ -7,12 +7,12 @@ import { comBase } from "../utils/url";
 
 <Layout
   titulo="Entrar — Pingo Futevôlei"
-  descricao="Entre com e-mail e senha ou receba um link de acesso por e-mail."
+  descricao="Entre com seu e-mail e senha."
   noindex
 >
   <PaginaTopo
     titulo="Entrar"
-    subtitulo="Entre com e-mail e senha, crie uma conta ou receba um link de acesso."
+    subtitulo="Entre com seu e-mail e senha."
     voltarHref={comBase("/")}
     voltarTexto="Voltar aos eventos"
   />
@@ -50,17 +50,18 @@ import { comBase } from "../utils/url";
             data-senha
           />
           <button type="submit" class="btn-destaque entrar__enviar" data-entrar-senha>Entrar</button>
-          <button type="button" class="entrar__secundario" data-criar-conta>Criar conta</button>
           <button type="button" class="entrar__link" data-esqueci>Esqueci minha senha</button>
-
-          <p class="entrar__ou">ou</p>
-          <button type="button" class="entrar__secundario" data-enviar-link>
-            Enviar link de acesso, sem senha
-          </button>
         </form>
 
         <p class="entrar__erro" data-entrar-erro role="alert"></p>
         <p class="entrar__sucesso" data-entrar-sucesso role="status"></p>
+
+        <p class="entrar__rodape">
+          Não tem conta? <a data-criar-conta-link href={comBase("/criar-conta")}>Criar conta</a>
+        </p>
+        <p class="entrar__rodape">
+          <button type="button" class="entrar__link" data-enviar-link>Prefiro receber um link por e-mail</button>
+        </p>
       </div>
 
       <noscript><p>Ative o JavaScript para entrar.</p></noscript>
@@ -90,18 +91,6 @@ import { comBase } from "../utils/url";
     color: var(--cor-texto-suave);
   }
 
-  .entrar__secundario {
-    min-height: 44px;
-    padding: 0.5rem 1.1rem;
-    font: inherit;
-    font-weight: 700;
-    color: var(--cor-texto);
-    background: var(--cor-superficie);
-    border: 1px solid var(--cor-texto-suave);
-    border-radius: 999px;
-    cursor: pointer;
-  }
-
   .entrar__link {
     min-height: 44px;
     padding: 0;
@@ -115,13 +104,17 @@ import { comBase } from "../utils/url";
     cursor: pointer;
   }
 
-  .entrar__ou {
-    margin: 0.25rem 0 0;
+  .entrar__rodape {
+    margin: 0.75rem 0 0;
     text-align: center;
     color: var(--cor-texto-suave);
   }
 
-  .entrar__secundario:disabled,
+  .entrar__rodape a {
+    color: var(--cor-destaque-texto);
+    font-weight: 700;
+  }
+
   .entrar__link:disabled,
   .entrar__enviar:disabled {
     opacity: 0.6;

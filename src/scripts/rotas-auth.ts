@@ -10,6 +10,12 @@ export function hrefEntrar(volta?: string): string {
   return volta ? `${base}?volta=${encodeURIComponent(volta)}` : base;
 }
 
+/** Página de criação de conta. `volta` é para onde ir depois de criar. */
+export function hrefCriarConta(volta?: string): string {
+  const base = comBase("/criar-conta");
+  return volta ? `${base}?volta=${encodeURIComponent(volta)}` : base;
+}
+
 /** Página "Minha conta". */
 export function hrefConta(): string {
   return comBase("/conta");

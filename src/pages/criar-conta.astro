@@ -1,0 +1,182 @@
+---
+import Layout from "../layouts/Layout.astro";
+import PaginaTopo from "../components/PaginaTopo.astro";
+import Cartao from "../components/Cartao.astro";
+import { comBase } from "../utils/url";
+---
+
+<Layout
+  titulo="Criar conta — Pingo Futevôlei"
+  descricao="Crie sua conta com e-mail e senha."
+  noindex
+>
+  <PaginaTopo
+    titulo="Criar conta"
+    subtitulo="Informe seu e-mail e escolha uma senha."
+    voltarHref={comBase("/entrar")}
+    voltarTexto="Voltar ao login"
+  />
+
+  <div class="criar">
+    <Cartao titulo="Nova conta" id="criar-conta">
+      <p class="criar__estado" data-criar-estado role="status">Verificando sua sessão…</p>
+
+      <div data-criar-formulario hidden>
+        <form class="criar__form" data-criar-form novalidate>
+          <label for="criar-email">E-mail</label>
+          <input
+            id="criar-email"
+            class="criar__campo"
+            type="email"
+            name="email"
+            autocomplete="email"
+            inputmode="email"
+            placeholder="voce@exemplo.com"
+            data-criar-email
+            required
+          />
+          <label for="criar-senha">Senha</label>
+          <input
+            id="criar-senha"
+            class="criar__campo"
+            type="password"
+            name="password"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-criar-senha
+            required
+          />
+          <label for="criar-confirma">Repita a senha</label>
+          <input
+            id="criar-confirma"
+            class="criar__campo"
+            type="password"
+            name="password-confirm"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-criar-confirma
+            required
+          />
+          <p class="criar__dica">De 6 a 72 caracteres.</p>
+          <button type="submit" class="btn-destaque criar__enviar" data-criar-enviar>Criar conta</button>
+        </form>
+
+        <p class="criar__erro" data-criar-erro role="alert"></p>
+        <p class="criar__atalhos" data-criar-atalhos hidden>
+          <a data-criar-entrar href={comBase("/entrar")}>Entrar</a>
+          <a data-criar-esqueci href={comBase("/entrar")}>Esqueci minha senha</a>
+        </p>
+        <p class="criar__sucesso" data-criar-sucesso role="status"></p>
+
+        <p class="criar__rodape">
+          Já tem conta? <a data-criar-ja-tem href={comBase("/entrar")}>Entrar</a>
+        </p>
+      </div>
+
+      <noscript><p>Ative o JavaScript para criar a conta.</p></noscript>
+    </Cartao>
+  </div>
+</Layout>
+
+<script>
+  import { iniciarCriarConta } from "../scripts/criar-conta";
+  import { criarAuthStoreBrowser } from "../store/authStore";
+
+  void iniciarCriarConta({
+    store: criarAuthStoreBrowser(),
+    volta: new URLSearchParams(window.location.search).get("volta"),
+  });
+</script>
+
+<style>
+  .criar {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 1rem;
+  }
+
+  .criar__estado {
+    margin: 0;
+    color: var(--cor-texto-suave);
+  }
+
+  .criar__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .criar__form label {
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .criar__campo {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 1rem;
+    border: 1px solid var(--cor-texto-suave);
+    border-radius: 12px;
+    background: var(--cor-superficie);
+  }
+
+  .criar__dica {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--cor-texto-suave);
+  }
+
+  .criar__enviar {
+    min-height: 44px;
+    margin-top: 0.25rem;
+  }
+
+  .criar__enviar:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .criar__erro {
+    margin: 0.75rem 0 0;
+    color: var(--cor-erro);
+    font-weight: 600;
+  }
+
+  .criar__sucesso {
+    margin: 0.75rem 0 0;
+    color: var(--cor-destaque-texto);
+    font-weight: 600;
+  }
+
+  .criar__atalhos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0.5rem 0 0;
+  }
+
+  .criar__atalhos a,
+  .criar__rodape a {
+    color: var(--cor-destaque-texto);
+    font-weight: 700;
+  }
+
+  .criar__rodape {
+    margin: 1rem 0 0;
+    text-align: center;
+    color: var(--cor-texto-suave);
+  }
+
+  .criar__erro:empty,
+  .criar__sucesso:empty {
+    display: none;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+</style>

@@ -152,13 +152,19 @@ describe("senha", () => {
     expect(await s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: false } });
   });
 
-  it("criar conta: e-mail já cadastrado recebe a mesma resposta neutra", async () => {
-    // Com a confirmação ligada o Supabase responde sem erro e sem sessão.
+  it("criar conta: e-mail já cadastrado devolve EMAIL_JA_CADASTRADO", async () => {
+    const esperado = { ok: false, erro: { code: "EMAIL_JA_CADASTRADO" } };
+    // Com a confirmação ligada o Supabase responde sem erro, sem sessão e sem identidades.
     const ligada = store({ signUp: { data: { session: null, user: { identities: [] } }, error: null } });
-    expect(await ligada.s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: true } });
+    expect(await ligada.s.criarConta("a@b.com", "123456")).toEqual(esperado);
     // Com ela desligada responde com erro `user_already_exists`.
     const desligada = store({ signUp: { data: null, error: { code: "user_already_exists", status: 422 } } });
-    expect(await desligada.s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: true } });
+    expect(await desligada.s.criarConta("a@b.com", "123456")).toEqual(esperado);
+  });
+
+  it("criar conta: conta nova com confirmação ligada (identidades preenchidas) pede confirmação", async () => {
+    const { s } = store({ signUp: { data: { session: null, user: { identities: [{ id: "i" }] } }, error: null } });
+    expect(await s.criarConta("a@b.com", "123456")).toEqual({ ok: true, valor: { confirmarEmail: true } });
   });
 
   it("criar conta: e-mail ou senha inválidos nem chamam a rede; senha fraca do provedor", async () => {

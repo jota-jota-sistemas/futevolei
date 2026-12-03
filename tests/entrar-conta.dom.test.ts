@@ -18,7 +18,7 @@ function montarEntrar() {
         <input data-email type="email" />
         <input data-senha type="password" />
         <button type="submit" data-entrar-senha>Entrar</button>
-        <button type="button" data-criar-conta>Criar conta</button>
+        <a data-criar-conta-link href="/criar-conta">Criar conta</a>
         <button type="button" data-esqueci>Esqueci</button>
         <button type="button" data-enviar-link>Link</button>
       </form>
@@ -35,7 +35,6 @@ function storeEntrar(
     otp?: unknown;
     google?: unknown;
     senha?: unknown;
-    criar?: unknown;
     esqueci?: unknown;
   } = {}
 ) {
@@ -46,7 +45,6 @@ function storeEntrar(
     entrarComLinkMagico: vi.fn(async () => o.otp ?? { ok: true, valor: undefined }),
     entrarComGoogle: vi.fn(async () => o.google ?? { ok: true, valor: undefined }),
     entrarComSenha: vi.fn(async () => o.senha ?? OK),
-    criarConta: vi.fn(async () => o.criar ?? { ok: true, valor: { confirmarEmail: true } }),
     pedirRedefinicaoSenha: vi.fn(async () => o.esqueci ?? OK),
   } as unknown as AuthStore;
   return { store, ouvintes };
@@ -117,34 +115,20 @@ describe("/entrar", () => {
     expect(document.querySelector<HTMLButtonElement>("[data-entrar-senha]")!.disabled).toBe(false);
   });
 
-  it("criar conta: pede para confirmar o e-mail e repassa a volta", async () => {
-    const irPara = vi.fn();
+  it("link 'Criar conta' leva a /criar-conta e preserva a volta segura", async () => {
     const { store } = storeEntrar();
-    await iniciarEntrar({ store, volta: "/conta", irPara });
-    preencher(" Ana@X.com ", "segredo1");
-    await clicar("[data-criar-conta]");
-    expect(store.criarConta).toHaveBeenCalledWith("Ana@X.com", "segredo1", "/conta");
-    expect(t("[data-entrar-sucesso]")).toContain("ana@x.com");
-    expect(t("[data-entrar-sucesso]")).toContain("confirmação");
-    expect(irPara).not.toHaveBeenCalled();
+    await iniciarEntrar({ store, volta: "/gerenciar_jogadores", irPara: vi.fn() });
+    expect(document.querySelector("[data-criar-conta-link]")!.getAttribute("href")).toBe(
+      "/criar-conta?volta=%2Fgerenciar_jogadores"
+    );
   });
 
-  it("criar conta sem confirmação de e-mail: já entra", async () => {
-    const irPara = vi.fn();
-    const { store } = storeEntrar({ criar: { ok: true, valor: { confirmarEmail: false } } });
-    await iniciarEntrar({ store, volta: null, irPara });
-    preencher("ana@x.com", "segredo1");
-    await clicar("[data-criar-conta]");
-    expect(irPara).toHaveBeenCalledWith("/conta");
-  });
-
-  it("criar conta: senha curta mostra a mensagem", async () => {
-    const { store } = storeEntrar({ criar: { ok: false, erro: { code: "SENHA_INVALIDA" } } });
-    await iniciarEntrar({ store, volta: null, irPara: vi.fn() });
-    preencher("ana@x.com", "123");
-    await clicar("[data-criar-conta]");
-    expect(t("[data-entrar-erro]")).toContain("6 a 72");
-    expect(t("[data-entrar-sucesso]")).toBe("");
+  it("link 'Criar conta' sem volta ou com volta maliciosa não leva parâmetro", async () => {
+    for (const volta of [null, "https://evil.com", "//evil.com"]) {
+      montarEntrar();
+      await iniciarEntrar({ store: storeEntrar().store, volta, irPara: vi.fn() });
+      expect(document.querySelector("[data-criar-conta-link]")!.getAttribute("href")).toBe("/criar-conta");
+    }
   });
 
   it("esqueci minha senha: resposta neutra, sem dizer se o e-mail existe", async () => {
