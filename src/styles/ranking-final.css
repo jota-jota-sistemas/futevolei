@@ -1,0 +1,322 @@
+/*
+ * Ranking final (aparece sob o chaveamento quando o campeonato termina).
+ *
+ * Em tela larga é uma tabela. Em tela estreita (celular) cada linha vira um
+ * cartão: posição à esquerda, dupla e resultado no meio, vitórias e pontos em
+ * linha e o botão "Compartilhar" (story do Instagram) à direita.
+ *
+ * O DOM é criado em runtime por `renderBracketClient`, então o CSS precisa ser
+ * global: é importado pelas páginas que exibem o chaveamento.
+ */
+
+/* ---- Ranking final ---- */
+.ranking-final__tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.ranking-final__legenda {
+  text-align: left;
+  margin-bottom: 0.5rem;
+  font-size: 0.82rem;
+  color: var(--cor-texto-suave);
+}
+.ranking-final__tabela th,
+.ranking-final__tabela td {
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--cor-borda);
+  text-align: left;
+}
+.ranking-final__tabela th {
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cor-texto-suave);
+}
+.ranking-final__pos {
+  width: 1%;
+  white-space: nowrap;
+  font-weight: 800;
+}
+.ranking-final__dupla {
+  font-weight: 700;
+}
+.ranking-final__etapa {
+  color: var(--cor-texto-suave);
+}
+.ranking-final__num {
+  width: 1%;
+  white-space: nowrap;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ranking-final__linha--p1 {
+  background: var(--cor-destaque-suave);
+}
+.ranking-final__linha--p1 .ranking-final__pos,
+.ranking-final__linha--p1 .ranking-final__dupla {
+  color: var(--cor-destaque-texto);
+  font-weight: 800;
+}
+.ranking-final__linha--p2 .ranking-final__pos,
+.ranking-final__linha--p3 .ranking-final__pos {
+  color: var(--cor-destaque-texto);
+}
+
+/* Texto só para leitor de tela. */
+.ranking-final__so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---- Botão Compartilhar ---- */
+.ranking-final__acao {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+.ranking-final__compartilhar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--cor-destaque-texto);
+  border-radius: 999px;
+  background: var(--cor-superficie);
+  color: var(--cor-destaque-texto);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ranking-final__compartilhar:hover {
+  background: var(--cor-destaque-suave);
+}
+.ranking-final__compartilhar-icone {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+/* Com mouse, alvos menores deixam a linha mais baixa. */
+@media (pointer: fine) {
+  .ranking-final__compartilhar {
+    min-height: 2rem;
+  }
+}
+
+/* ---- Celular: cada linha vira um cartão ---- */
+@media (max-width: 640px) {
+  .ranking-final__tabela,
+  .ranking-final__tabela tbody {
+    display: block;
+  }
+  /* O cabeçalho some da vista, mas segue para o leitor de tela. */
+  .ranking-final__tabela thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .ranking-final__legenda {
+    display: block;
+  }
+  .ranking-final__tabela tr.ranking-final__linha {
+    display: grid;
+    grid-template-columns: 3rem 1fr 1fr auto;
+    grid-template-areas:
+      "pos dupla dupla acao"
+      "pos etapa etapa acao"
+      "pos vit pts acao";
+    align-items: center;
+    column-gap: 0.4rem;
+    margin-bottom: 0.6rem;
+    padding: 0.7rem 0.6rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: 12px;
+    background: var(--cor-superficie);
+  }
+  .ranking-final__tabela td {
+    display: block;
+    padding: 0.1rem 0;
+    border-bottom: 0;
+    width: auto;
+    white-space: normal;
+  }
+  /* O destaque do 1º lugar precisa vencer a regra do cartão acima. */
+  .ranking-final__tabela tr.ranking-final__linha--p1 {
+    background: var(--cor-destaque-suave);
+  }
+  .ranking-final__tabela td.ranking-final__pos {
+    grid-area: pos;
+    align-self: center;
+    font-size: 1.5rem;
+    text-align: center;
+  }
+  .ranking-final__tabela td.ranking-final__dupla {
+    grid-area: dupla;
+    overflow-wrap: anywhere;
+  }
+  .ranking-final__tabela td.ranking-final__etapa {
+    grid-area: etapa;
+    font-size: 0.85rem;
+  }
+  .ranking-final__tabela td.ranking-final__num {
+    font-size: 0.85rem;
+    text-align: left;
+  }
+  .ranking-final__tabela td.ranking-final__num::before {
+    content: attr(data-rotulo) ": ";
+    color: var(--cor-texto-suave);
+    font-weight: 400;
+  }
+  .ranking-final__tabela td.ranking-final__num:nth-of-type(4) {
+    grid-area: vit;
+  }
+  .ranking-final__tabela td.ranking-final__num:nth-of-type(5) {
+    grid-area: pts;
+  }
+  .ranking-final__tabela td.ranking-final__acao {
+    grid-area: acao;
+    align-self: center;
+    text-align: right;
+  }
+  /* Só o ícone: cabe ao lado do nome sem apertar. O rótulo acessível continua. */
+  .ranking-final__compartilhar {
+    min-width: 44px;
+    justify-content: center;
+    padding: 0.4rem 0.7rem;
+  }
+  .ranking-final__compartilhar-texto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .ranking-final__compartilhar-icone {
+    font-size: 1.3rem;
+  }
+}
+
+/* ---- Diálogo de prévia do story ---- */
+.story-previa {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(16, 42, 67, 0.82);
+  overflow-y: auto;
+}
+.story-previa__caixa {
+  width: 100%;
+  max-width: 420px;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 16px;
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  overflow-y: auto;
+}
+.story-previa__topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.story-previa__titulo {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.story-previa__fechar {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-texto);
+  font-size: 1.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.story-previa__fechar:hover {
+  background: var(--cor-destaque-suave);
+}
+.story-previa__status {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--cor-texto-suave);
+}
+.story-previa__status:empty {
+  display: none;
+}
+.story-previa__status[role="alert"] {
+  color: var(--cor-erro);
+}
+.story-previa__imagem {
+  /* Proporção 9:16 do story; a altura se adapta à tela. */
+  align-self: center;
+  width: min(100%, 52vh);
+  aspect-ratio: 9 / 16;
+  border-radius: 12px;
+  background: var(--cor-escuro);
+  overflow: hidden;
+}
+.story-previa__imagem[hidden] {
+  display: none;
+}
+.story-previa__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.story-previa__dica {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--cor-texto-suave);
+}
+.story-previa__acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.story-previa__botao {
+  flex: 1 1 140px;
+  min-height: 48px;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--cor-destaque-texto);
+  border-radius: 999px;
+  background: var(--cor-superficie);
+  color: var(--cor-destaque-texto);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.story-previa__botao--primario {
+  background: var(--cor-destaque);
+  border-color: var(--cor-destaque);
+  color: var(--cor-destaque-contraste);
+}
+.story-previa__botao:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.story-previa__botao[hidden] {
+  display: none;
+}

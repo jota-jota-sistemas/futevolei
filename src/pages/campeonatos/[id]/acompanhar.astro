@@ -1,10 +1,12 @@
 ---
 import Layout from "../../../layouts/Layout.astro";
-import { comBase } from "../../../utils/url";
+import { comBase, formatarPeriodo } from "../../../utils/url";
+import { detalheDoEvento } from "../../../domain/ranking/story";
 import { carregarEventos, type EventoCarregado } from "../../../utils/eventos-db";
 import { CACHE_PAGINAS } from "../../../utils/cache-http";
 import { chaveamentoVisivelAoPublico } from "../../../domain/campeonatos/status";
 import "../../../styles/chaveamento-compacto.css";
+import "../../../styles/ranking-final.css";
 
 /**
  * "Acompanhar partidas": visualização PÚBLICA (somente leitura) dos grupos e
@@ -31,6 +33,12 @@ const categorias = campeonato.categoriasBanco;
 // Em rascunho o organizador ainda monta as chaves: o público vê só um aviso e a
 // página nem carrega os chaveamentos (nem abre o tempo real).
 const liberado = chaveamentoVisivelAoPublico(campeonato.status);
+
+// Para o story do Instagram: "Local · período" do evento.
+const detalheEvento = detalheDoEvento(
+  campeonato.local,
+  formatarPeriodo(campeonato.data, campeonato.dataFim),
+);
 
 ---
 <Layout
@@ -61,6 +69,8 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
         class="chaveamentos"
         aria-label="Chaveamentos por categoria"
         data-campeonato-id={campeonato.id}
+        data-evento-nome={campeonato.nome}
+        data-evento-detalhe={detalheEvento}
       >
         <h2 class="chaveamentos__titulo">Chaveamentos</h2>
 
@@ -115,6 +125,7 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
   // indisponibilidade já presente no HTML (R8.4).
   import { criarBracketStoreBrowser } from "../../../store/bracketStore";
   import { renderBracketClient } from "../../../components/bracket/renderBracketClient";
+  import { abrirStoryDaDupla } from "../../../components/ranking/abrirStory";
   import { abrirTelaJogo, type TelaJogo } from "../../../components/bracket/telaJogo";
   import {
     abrirTelaChaveamento,
@@ -145,6 +156,10 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
 
     const campeonatoId = secao.dataset.campeonatoId;
     if (!campeonatoId) return;
+    const evento = {
+      nome: secao.dataset.eventoNome ?? "",
+      detalhe: secao.dataset.eventoDetalhe ?? "",
+    };
 
     // Import DINÂMICO do cliente público. `src/lib/supabase.ts` lança se as
     // variáveis de ambiente do Supabase estiverem ausentes; importando sob
@@ -171,7 +186,7 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
     // de falhas é por categoria (cada uma tem o seu try/catch).
     await Promise.all(
       nodes.map((artigo) =>
-        carregarCategoria(artigo, campeonatoId, store, supabase),
+        carregarCategoria(artigo, campeonatoId, store, supabase, evento),
       ),
     );
   }
@@ -181,6 +196,7 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
     campeonatoId: string,
     store: ReturnType<typeof criarBracketStoreBrowser>,
     supabase: SupabaseClient,
+    evento: { nome: string; detalhe: string },
   ): Promise<void> {
     const nome = artigo.dataset.categoriaNome;
     const slot = artigo.querySelector<HTMLElement>("[data-bracket-slot]");
@@ -276,6 +292,23 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
       const desenhar = (): HTMLElement =>
         renderBracketClient(atual, {
           aoAbrirJogo: (matchId) => abrirJogo(matchId),
+          // Ranking final: "Compartilhar" gera o story do Instagram da dupla.
+          aoCompartilhar: (item, origem) =>
+            abrirStoryDaDupla(
+              {
+                evento: evento.nome,
+                categoria: nome,
+                detalhe: evento.detalhe,
+                atletaA: item.atletaA,
+                atletaB: item.atletaB,
+                posicao: item.linha.posicao,
+                etapa: item.linha.etapa,
+                vitorias: item.linha.vitorias,
+                pontos: item.linha.pontosPro,
+                total: item.total,
+              },
+              origem,
+            ),
         });
 
       // Botão "Tela cheia": o chaveamento completo, atualizado em tempo real.
@@ -489,70 +522,7 @@ const liberado = chaveamentoVisivelAoPublico(campeonato.status);
   visualmente coerente com os componentes de build.
 -->
 <style is:global>
-  /* ---- Ranking final ---- */
-  .ranking-final__tabela {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.95rem;
-  }
-
-  .ranking-final__legenda {
-    text-align: left;
-    margin-bottom: 0.5rem;
-    font-size: 0.82rem;
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__tabela th,
-  .ranking-final__tabela td {
-    padding: 0.5rem 0.6rem;
-    border-bottom: 1px solid var(--cor-borda);
-    text-align: left;
-  }
-
-  .ranking-final__tabela th {
-    font-size: 0.74rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__pos {
-    width: 1%;
-    white-space: nowrap;
-    font-weight: 800;
-  }
-
-  .ranking-final__dupla {
-    font-weight: 700;
-  }
-
-  .ranking-final__etapa {
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__num {
-    width: 1%;
-    white-space: nowrap;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ranking-final__linha--p1 {
-    background: var(--cor-destaque-suave);
-  }
-
-  .ranking-final__linha--p1 .ranking-final__pos,
-  .ranking-final__linha--p1 .ranking-final__dupla {
-    color: var(--cor-destaque-texto);
-    font-weight: 800;
-  }
-
-  .ranking-final__linha--p2 .ranking-final__pos,
-  .ranking-final__linha--p3 .ranking-final__pos {
-    color: var(--cor-destaque-texto);
-  }
-
+  /* Ranking final: ver src/styles/ranking-final.css */
   /* ---- BracketView ---- */
   .bracket-view {
     display: flex;

@@ -6,10 +6,12 @@ import OrganizarAtalhos from "../../../../components/OrganizarAtalhos.astro";
 import OrganizarSecoes from "../../../../components/OrganizarSecoes.astro";
 import OrganizarEstilos from "../../../../components/OrganizarEstilos.astro";
 import Toasts from "../../../../components/Toasts.astro";
-import { comBase, slugCategoria } from "../../../../utils/url";
+import { comBase, formatarPeriodo, slugCategoria } from "../../../../utils/url";
+import { detalheDoEvento } from "../../../../domain/ranking/story";
 import { carregarEventos, type EventoCarregado } from "../../../../utils/eventos-db";
 import { CACHE_PAGINAS } from "../../../../utils/cache-http";
 import "../../../../styles/chaveamento-compacto.css";
+import "../../../../styles/ranking-final.css";
 
 /**
  * Página de ORGANIZAÇÃO de UMA categoria (R9.1): gerencia duplas, configura o
@@ -77,6 +79,8 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     class="org"
     data-campeonato-id={campeonato.id}
     data-categoria-nome={categoriaNome}
+    data-evento-nome={campeonato.nome}
+    data-evento-detalhe={detalheDoEvento(campeonato.local, formatarPeriodo(campeonato.data, campeonato.dataFim))}
   >
     <a
       class="org__voltar"
@@ -427,6 +431,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
     CategoryRef,
   } from "../../../../store/bracketStore";
   import { renderBracketClient } from "../../../../components/bracket/renderBracketClient";
+  import { abrirStoryDaDupla } from "../../../../components/ranking/abrirStory";
 
   import type {
     Bracket,
@@ -1185,6 +1190,23 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
       // maior número, sem empate). Ver `abrirTelaPlacar`.
       const view = renderBracketClient(ctx.bracket, {
         aoAbrirPlacar: (matchId) => abrirTelaPlacar(ctx, matchId),
+        // Ranking final: "Compartilhar" gera o story do Instagram da dupla.
+        aoCompartilhar: (item, origem) =>
+          abrirStoryDaDupla(
+            {
+              evento: ctx.secao.dataset.eventoNome ?? "",
+              categoria: ctx.secao.dataset.categoriaNome ?? "",
+              detalhe: ctx.secao.dataset.eventoDetalhe ?? "",
+              atletaA: item.atletaA,
+              atletaB: item.atletaB,
+              posicao: item.linha.posicao,
+              etapa: item.linha.etapa,
+              vitorias: item.linha.vitorias,
+              pontos: item.linha.pontosPro,
+              total: item.total,
+            },
+            origem,
+          ),
       });
       slot.replaceChildren(view);
     } catch {
@@ -1684,73 +1706,7 @@ Astro.response.headers.set("Cache-Control", CACHE_PAGINAS);
   [id].astro faz para manter a visualização coerente.
 -->
 <style is:global>
-  /* ---- Ranking final ---- */
-  .ranking-final__tabela {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.95rem;
-  }
-
-  .ranking-final__legenda {
-    text-align: left;
-    margin-bottom: 0.5rem;
-    font-size: 0.82rem;
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__tabela th,
-  .ranking-final__tabela td {
-    padding: 0.5rem 0.6rem;
-    border-bottom: 1px solid var(--cor-borda);
-    text-align: left;
-  }
-
-  .ranking-final__tabela th {
-    font-size: 0.74rem;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__pos {
-    width: 1%;
-    white-space: nowrap;
-    font-weight: 800;
-  }
-
-  .ranking-final__dupla {
-    font-weight: 700;
-  }
-
-  .ranking-final__etapa {
-    color: var(--cor-texto-suave);
-  }
-
-  .ranking-final__num {
-    width: 1%;
-    white-space: nowrap;
-    text-align: center;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .ranking-final__linha--p1 {
-    background: var(--cor-destaque-suave);
-  }
-
-  .ranking-final__linha--p1 .ranking-final__pos,
-  .ranking-final__linha--p1 .ranking-final__dupla {
-    color: var(--cor-destaque-texto);
-    font-weight: 800;
-  }
-
-  .ranking-final__linha--p2 .ranking-final__pos,
-  .ranking-final__linha--p3 .ranking-final__pos {
-    color: var(--cor-destaque-texto);
-  }
-
-
-
-
+  /* Ranking final: ver src/styles/ranking-final.css */
   /* ---- Tela cheia do chaveamento completo ---- */
   .tela-chaveamento {
     position: fixed;
