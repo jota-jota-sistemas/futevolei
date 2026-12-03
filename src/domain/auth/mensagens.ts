@@ -23,6 +23,15 @@ export function mapearErroAuth(erro: ErroBruto | null | undefined): AuthErro {
   if (!erro) return { code: "FALHA_AUTENTICACAO" };
   const msg = (erro.message ?? "").toLowerCase();
   const codigo = (erro.code ?? "").toLowerCase();
+  if (codigo === "invalid_credentials" || msg.includes("invalid login credentials")) {
+    return { code: "CREDENCIAIS_INVALIDAS" };
+  }
+  if (codigo === "email_not_confirmed" || msg.includes("email not confirmed")) {
+    return { code: "EMAIL_NAO_CONFIRMADO" };
+  }
+  if (codigo === "weak_password" || codigo === "same_password") {
+    return { code: "SENHA_INVALIDA" };
+  }
   if (
     erro.status === 429 ||
     codigo.includes("rate_limit") ||
@@ -47,6 +56,9 @@ export function ehViolacaoUnicidade(erro: ErroBruto | null | undefined): boolean
 
 const MENSAGENS: Record<AuthErroCode, string> = {
   EMAIL_INVALIDO: "Informe um e-mail válido.",
+  SENHA_INVALIDA: "A senha deve ter de 6 a 72 caracteres e ser diferente da atual.",
+  CREDENCIAIS_INVALIDAS: "E-mail ou senha incorretos.",
+  EMAIL_NAO_CONFIRMADO: "Confirme seu e-mail pelo link que enviamos antes de entrar.",
   LIMITE_ENVIOS: "Muitos pedidos em pouco tempo. Aguarde alguns minutos e tente de novo.",
   FALHA_REDE: "Sem conexão com o servidor. Verifique sua internet e tente de novo.",
   FALHA_AUTENTICACAO: "Não foi possível entrar. Tente novamente em instantes.",

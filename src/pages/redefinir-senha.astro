@@ -1,0 +1,148 @@
+---
+import Layout from "../layouts/Layout.astro";
+import PaginaTopo from "../components/PaginaTopo.astro";
+import Cartao from "../components/Cartao.astro";
+import { comBase } from "../utils/url";
+---
+
+<Layout
+  titulo="Redefinir senha — Pingo Futevôlei"
+  descricao="Defina uma nova senha para a sua conta."
+  noindex
+>
+  <PaginaTopo
+    titulo="Redefinir senha"
+    subtitulo="Escolha uma nova senha para a sua conta."
+    voltarHref={comBase("/entrar")}
+    voltarTexto="Voltar ao login"
+  />
+
+  <div class="redef">
+    <Cartao titulo="Nova senha" id="redefinir-senha">
+      <p class="redef__estado" data-redef-estado role="status">Verificando o link…</p>
+      <a class="redef__voltar" data-redef-voltar href={comBase("/entrar")} hidden>Ir para o login</a>
+
+      <div data-redef-formulario hidden>
+        <form class="redef__form" data-redef-form novalidate>
+          <label for="redef-senha">Nova senha</label>
+          <input
+            id="redef-senha"
+            class="redef__campo"
+            type="password"
+            name="password"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-redef-senha
+            required
+          />
+          <label for="redef-confirma">Repita a nova senha</label>
+          <input
+            id="redef-confirma"
+            class="redef__campo"
+            type="password"
+            name="password-confirm"
+            autocomplete="new-password"
+            minlength="6"
+            maxlength="72"
+            data-redef-confirma
+            required
+          />
+          <p class="redef__dica">De 6 a 72 caracteres.</p>
+          <button type="submit" class="btn-destaque redef__enviar" data-redef-enviar>Salvar nova senha</button>
+        </form>
+
+        <p class="redef__erro" data-redef-erro role="alert"></p>
+        <p class="redef__sucesso" data-redef-sucesso role="status"></p>
+      </div>
+
+      <noscript><p>Ative o JavaScript para redefinir a senha.</p></noscript>
+    </Cartao>
+  </div>
+</Layout>
+
+<script>
+  import { iniciarRedefinirSenha } from "../scripts/redefinir-senha";
+  import { criarAuthStoreBrowser } from "../store/authStore";
+
+  void iniciarRedefinirSenha({ store: criarAuthStoreBrowser() });
+</script>
+
+<style>
+  .redef {
+    max-width: 480px;
+    margin: 0 auto;
+    padding: 1.5rem 1rem 1rem;
+  }
+
+  .redef__estado {
+    margin: 0;
+    color: var(--cor-texto-suave);
+  }
+
+  .redef__voltar {
+    display: inline-block;
+    margin-top: 0.75rem;
+    color: var(--cor-destaque-texto);
+    font-weight: 700;
+  }
+
+  .redef__form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .redef__form label {
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+
+  .redef__campo {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    font: inherit;
+    font-size: 1rem;
+    border: 1px solid var(--cor-texto-suave);
+    border-radius: 12px;
+    background: var(--cor-superficie);
+  }
+
+  .redef__dica {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--cor-texto-suave);
+  }
+
+  .redef__enviar {
+    min-height: 44px;
+    margin-top: 0.25rem;
+  }
+
+  .redef__enviar:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  .redef__erro {
+    margin: 0.75rem 0 0;
+    color: var(--cor-erro);
+    font-weight: 600;
+  }
+
+  .redef__sucesso {
+    margin: 0.75rem 0 0;
+    color: var(--cor-destaque-texto);
+    font-weight: 600;
+  }
+
+  .redef__erro:empty,
+  .redef__sucesso:empty {
+    display: none;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+</style>
