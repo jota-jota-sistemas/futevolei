@@ -74,6 +74,22 @@ export interface RenderOpcoes {
    * "Acompanhar jogo", que chama este callback para abrir a tela cheia do jogo.
    */
   aoAbrirJogo?: (matchId: string) => void;
+  /**
+   * Quando fornecido, cada linha do ranking final ganha o botão "Compartilhar"
+   * (story do Instagram). Recebe os dados da linha e o botão, que recebe o foco
+   * de volta quando o diálogo fecha. O módulo segue sem I/O: quem gera a imagem
+   * é a página.
+   */
+  aoCompartilhar?: (item: ItemRankingCompartilhar, origem: HTMLElement) => void;
+}
+
+/** Linha do ranking que a pessoa quer compartilhar. */
+export interface ItemRankingCompartilhar {
+  linha: LinhaRanking;
+  atletaA: string;
+  atletaB: string;
+  /** Quantas duplas há no ranking. */
+  total: number;
 }
 
 /**
@@ -785,6 +801,7 @@ function comLinhas(container: HTMLElement, jogos: Match[]): HTMLElement {
 function renderRanking(
   linhas: LinhaRanking[],
   duplasPorId: DuplasPorId,
+  opcoes?: RenderOpcoes,
 ): HTMLElement {
   const nome = (pairId: string): string => {
     const d = duplasPorId[pairId];
@@ -796,6 +813,36 @@ function renderRanking(
       attrs: { scope: "col", ...(titulo ? { title: titulo } : {}) },
       texto,
     });
+  const compartilhavel = typeof opcoes?.aoCompartilhar === "function";
+
+  /** Botão "Compartilhar" de uma linha (story do Instagram). */
+  const botaoCompartilhar = (l: LinhaRanking): HTMLElement => {
+    const dupla = duplasPorId[l.pairId];
+    const botao = el("button", {
+      classes: ["ranking-final__compartilhar"],
+      attrs: {
+        type: "button",
+        "aria-label": `Compartilhar no Instagram a posição de ${nome(l.pairId)} (${l.posicao}º lugar)`,
+        title: "Compartilhar no Instagram",
+      },
+      filhos: [
+        el("span", { classes: ["ranking-final__compartilhar-icone"], attrs: { "aria-hidden": "true" }, texto: "↗" }),
+        el("span", { classes: ["ranking-final__compartilhar-texto"], texto: "Compartilhar" }),
+      ],
+    });
+    botao.addEventListener("click", () => {
+      opcoes?.aoCompartilhar?.(
+        {
+          linha: l,
+          atletaA: dupla ? dupla.atletaA : nome(l.pairId),
+          atletaB: dupla ? dupla.atletaB : "",
+          total: linhas.length,
+        },
+        botao,
+      );
+    });
+    return botao;
+  };
 
   return el("section", {
     classes: ["bracket-view__fase", "ranking-final"],
@@ -819,6 +866,17 @@ function renderRanking(
                   cab("ranking-final__etapa", "Resultado"),
                   cab("ranking-final__num", "V", "Vitórias"),
                   cab("ranking-final__num", "Pontos", "Pontos feitos"),
+                  ...(compartilhavel
+                    ? [
+                        el("th", {
+                          classes: ["ranking-final__acao"],
+                          attrs: { scope: "col" },
+                          filhos: [
+                            el("span", { classes: ["ranking-final__so-leitor"], texto: "Compartilhar" }),
+                          ],
+                        }),
+                      ]
+                    : []),
                 ],
               }),
             ],
@@ -834,8 +892,19 @@ function renderRanking(
                   el("td", { classes: ["ranking-final__pos"], texto: `${l.posicao}º` }),
                   el("td", { classes: ["ranking-final__dupla"], texto: nome(l.pairId) }),
                   el("td", { classes: ["ranking-final__etapa"], texto: l.etapa }),
-                  el("td", { classes: ["ranking-final__num"], texto: String(l.vitorias) }),
-                  el("td", { classes: ["ranking-final__num"], texto: String(l.pontosPro) }),
+                  el("td", {
+                    classes: ["ranking-final__num"],
+                    attrs: { "data-rotulo": "Vitórias" },
+                    texto: String(l.vitorias),
+                  }),
+                  el("td", {
+                    classes: ["ranking-final__num"],
+                    attrs: { "data-rotulo": "Pontos" },
+                    texto: String(l.pontosPro),
+                  }),
+                  ...(compartilhavel
+                    ? [el("td", { classes: ["ranking-final__acao"], filhos: [botaoCompartilhar(l)] })]
+                    : []),
                 ],
               }),
             ),
@@ -956,7 +1025,7 @@ export function renderBracketClient(
 
   // Ranking final: só quando o campeonato terminou (a final foi decidida).
   const ranking = rankingFinal(bracket);
-  if (ranking) filhos.push(renderRanking(ranking, duplasPorId));
+  if (ranking) filhos.push(renderRanking(ranking, duplasPorId, opcoes));
 
   return el("div", { classes: ["bracket-view"], filhos });
 }
