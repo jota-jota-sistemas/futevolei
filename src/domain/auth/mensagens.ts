@@ -23,6 +23,14 @@ export function mapearErroAuth(erro: ErroBruto | null | undefined): AuthErro {
   if (!erro) return { code: "FALHA_AUTENTICACAO" };
   const msg = (erro.message ?? "").toLowerCase();
   const codigo = (erro.code ?? "").toLowerCase();
+  if (
+    codigo === "user_already_exists" ||
+    codigo === "email_exists" ||
+    msg.includes("already registered") ||
+    msg.includes("already been registered")
+  ) {
+    return { code: "EMAIL_JA_CADASTRADO" };
+  }
   if (codigo === "invalid_credentials" || msg.includes("invalid login credentials")) {
     return { code: "CREDENCIAIS_INVALIDAS" };
   }
@@ -56,6 +64,7 @@ export function ehViolacaoUnicidade(erro: ErroBruto | null | undefined): boolean
 
 const MENSAGENS: Record<AuthErroCode, string> = {
   EMAIL_INVALIDO: "Informe um e-mail válido.",
+  EMAIL_JA_CADASTRADO: "Esse e-mail já tem conta. Entre com a sua senha ou use “Esqueci minha senha”.",
   SENHA_INVALIDA: "A senha deve ter de 6 a 72 caracteres e ser diferente da atual.",
   CREDENCIAIS_INVALIDAS: "E-mail ou senha incorretos.",
   EMAIL_NAO_CONFIRMADO: "Confirme seu e-mail pelo link que enviamos antes de entrar.",

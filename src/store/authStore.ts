@@ -27,9 +27,10 @@ export interface AuthStore {
   /** Entra com e-mail e senha. */
   entrarComSenha(email: string, senha: string): Promise<ResultadoAuth<void>>;
   /**
-   * Cria a conta com e-mail e senha. `confirmarEmail` é true quando não há
-   * sessão ainda (o e-mail precisa ser confirmado). Também é true para um
-   * e-mail já cadastrado, para não revelar quais e-mails existem.
+   * Cria a conta com e-mail e senha. Com a confirmação de e-mail desligada no
+   * Supabase a sessão vem na hora (`confirmarEmail: false`); com ela ligada não
+   * há sessão e `confirmarEmail` é true. E-mail que já tem conta dá o erro
+   * `EMAIL_JA_CADASTRADO`.
    */
   criarConta(
     email: string,
@@ -216,15 +217,14 @@ export function criarAuthStoreBrowser(
           password: senha,
           options: { emailRedirectTo: retorno(volta) },
         });
-        if (error) {
-          // E-mail já cadastrado (com a confirmação de e-mail desligada): resposta
-          // neutra, igual à de uma conta nova, para não revelar quem tem conta.
-          if (error.code === "user_already_exists") {
-            return { ok: true, valor: { confirmarEmail: true } };
-          }
-          return { ok: false, erro: mapearErroAuth(error) };
+        if (error) return { ok: false, erro: mapearErroAuth(error) };
+        if (data?.session) return { ok: true, valor: { confirmarEmail: false } };
+        // Sem sessão e sem identidades: com a confirmação ligada, é como o
+        // Supabase sinaliza um e-mail que já tem conta (sem devolver erro).
+        if (data?.user?.identities && data.user.identities.length === 0) {
+          return { ok: false, erro: { code: "EMAIL_JA_CADASTRADO" } };
         }
-        return { ok: true, valor: { confirmarEmail: !data?.session } };
+        return { ok: true, valor: { confirmarEmail: true } };
       } catch {
         return falha("FALHA_REDE");
       }
