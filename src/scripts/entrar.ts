@@ -1,7 +1,7 @@
 // src/scripts/entrar.ts
 //
-// Tela /entrar: login com e-mail e senha, criar conta, "esqueci minha senha",
-// link mágico e Google (botão hoje fora da tela). Se a pessoa já está logada (ou
+// Tela /entrar: login com e-mail e senha, "esqueci minha senha", link mágico e
+// Google (botão hoje fora da tela). Criar conta é outra página (/criar-conta). Se a pessoa já está logada (ou
 // acabou de voltar do Google / do link do e-mail), segue para o destino.
 //
 // O destino vem de `?volta=` e é validado contra open redirect (caminhoSeguro).
@@ -9,7 +9,7 @@
 import type { AuthStore } from "../store/authStore";
 import { caminhoSeguro } from "../domain/auth/validation";
 import { mensagemAuth } from "../domain/auth/mensagens";
-import { hrefConta } from "./rotas-auth";
+import { hrefConta, hrefCriarConta } from "./rotas-auth";
 
 export interface OpcoesEntrar {
   store: AuthStore;
@@ -32,7 +32,7 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
   const campo = q<HTMLInputElement>("[data-email]");
   const campoSenha = q<HTMLInputElement>("[data-senha]");
   const botaoEntrar = q<HTMLButtonElement>("[data-entrar-senha]");
-  const botaoCriar = q<HTMLButtonElement>("[data-criar-conta]");
+  const linkCriarConta = q<HTMLAnchorElement>("[data-criar-conta-link]");
   const botaoLink = q<HTMLButtonElement>("[data-enviar-link]");
   const botaoEsqueci = q<HTMLButtonElement>("[data-esqueci]");
   const erro = q("[data-entrar-erro]");
@@ -41,6 +41,9 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
   // Destino seguro. `voltaSegura` é repassada ao provedor só quando existe.
   const voltaSegura = caminhoSeguro(opcoes.volta, "");
   const destino = voltaSegura || hrefConta();
+
+  // "Criar conta" é outra página; leva a volta junto.
+  linkCriarConta?.setAttribute("href", hrefCriarConta(voltaSegura || undefined));
 
   const mostrarErro = (texto: string) => {
     if (sucesso) sucesso.textContent = "";
@@ -78,7 +81,7 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
     }
   });
 
-  const acoes = [botaoEntrar, botaoCriar, botaoLink, botaoEsqueci];
+  const acoes = [botaoEntrar, botaoLink, botaoEsqueci];
 
   /** Roda uma ação com os botões desabilitados e limpa as mensagens antes. */
   const executar = async (acao: () => Promise<void>) => {
@@ -108,23 +111,6 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
       irPara(destino);
     });
   });
-
-  botaoCriar?.addEventListener("click", () =>
-    executar(async () => {
-      const r = await store.criarConta(emailDigitado(), senhaDigitada(), voltaSegura || undefined);
-      if (!r.ok) {
-        mostrarErro(mensagemAuth(r.erro));
-        return;
-      }
-      if (!r.valor.confirmarEmail) {
-        irPara(destino);
-        return;
-      }
-      mostrarSucesso(
-        `Enviamos um e-mail de confirmação para ${emailNormalizado()}. Abra o e-mail e toque no link para ativar a conta.`
-      );
-    })
-  );
 
   // Link mágico: não depende da senha.
   botaoLink?.addEventListener("click", () =>

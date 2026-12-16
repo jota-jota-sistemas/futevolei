@@ -115,6 +115,8 @@ describe("mapeamento de erros", () => {
     expect(mapearErroAuth({ code: "over_email_send_rate_limit" }).code).toBe("LIMITE_ENVIOS");
     expect(mapearErroAuth({ code: "email_address_invalid" }).code).toBe("EMAIL_INVALIDO");
     expect(mapearErroAuth({ name: "AuthRetryableFetchError" }).code).toBe("FALHA_REDE");
+    expect(mapearErroAuth({ code: "user_already_exists", status: 422 }).code).toBe("EMAIL_JA_CADASTRADO");
+    expect(mapearErroAuth({ message: "User already registered" }).code).toBe("EMAIL_JA_CADASTRADO");
     expect(mapearErroAuth({ code: "invalid_credentials", status: 400 }).code).toBe("CREDENCIAIS_INVALIDAS");
     expect(mapearErroAuth({ message: "Invalid login credentials" }).code).toBe("CREDENCIAIS_INVALIDAS");
     expect(mapearErroAuth({ code: "email_not_confirmed" }).code).toBe("EMAIL_NAO_CONFIRMADO");
