@@ -73,13 +73,39 @@ const detalheEvento = detalheDoEvento(
         data-evento-detalhe={detalheEvento}
       >
         <h2 class="chaveamentos__titulo">Chaveamentos</h2>
-
+        {/* Com 2+ categorias: uma aba por categoria, e só a escolhida fica visível
+            (a página não vira uma rolagem enorme). */}
+        {
+          categorias.length > 1 && (
+            <div class="abas" role="tablist" aria-label="Categorias" data-abas>
+              {categorias.map((nome, i) => (
+                <button
+                  type="button"
+                  role="tab"
+                  class="aba"
+                  id={`aba-${i}`}
+                  data-aba
+                  data-categoria-alvo={nome}
+                  aria-selected={i === 0 ? "true" : "false"}
+                  aria-controls={`painel-${i}`}
+                  tabindex={i === 0 ? 0 : -1}
+                >
+                  {nome}
+                </button>
+              ))}
+            </div>
+          )
+        }
         <div class="chaveamentos__lista">
-          {categorias.map((nome) => (
+          {categorias.map((nome, i) => (
             <article
               class="categoria"
               data-categoria
               data-categoria-nome={nome}
+              id={categorias.length > 1 ? `painel-${i}` : undefined}
+              role={categorias.length > 1 ? "tabpanel" : undefined}
+              aria-labelledby={categorias.length > 1 ? `aba-${i}` : undefined}
+              hidden={categorias.length > 1 && i > 0}
             >
               <div class="categoria__cabecalho">
                 <h3 class="categoria__nome">{nome}</h3>
@@ -124,6 +150,7 @@ const detalheEvento = detalheDoEvento(
   // (R8.7). Categoria sem chaveamento mantém a MESMA indicação genérica de
   // indisponibilidade já presente no HTML (R8.4).
   import { criarBracketStoreBrowser } from "../../../store/bracketStore";
+  import { iniciarAbasCategorias } from "../../../scripts/abas-categorias";
   import { renderBracketClient } from "../../../components/bracket/renderBracketClient";
   import { abrirStoryDaDupla } from "../../../components/ranking/abrirStory";
   import { abrirTelaJogo, type TelaJogo } from "../../../components/bracket/telaJogo";
@@ -149,6 +176,7 @@ const detalheEvento = detalheDoEvento(
   }
 
   async function iniciar() {
+    iniciarAbasCategorias();
     const secao = document.querySelector<HTMLElement>(
       ".chaveamentos[data-campeonato-id]",
     );
@@ -423,6 +451,46 @@ const detalheEvento = detalheDoEvento(
     display: flex;
     flex-direction: column;
     gap: 1.6rem;
+  }
+
+  /* ---- Abas de categoria ---- */
+  .abas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+  }
+
+  .aba {
+    min-height: 44px;
+    padding: 0.45rem 1rem;
+    border: 1px solid var(--cor-borda);
+    border-radius: 999px;
+    background: var(--cor-superficie);
+    color: var(--cor-texto);
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .aba:hover {
+    border-color: var(--cor-destaque);
+  }
+
+  .aba[aria-selected="true"] {
+    background: var(--cor-destaque);
+    border-color: var(--cor-destaque);
+    color: var(--cor-destaque-contraste);
+  }
+
+  .aba:focus-visible {
+    outline: 2px solid var(--cor-destaque);
+    outline-offset: 2px;
+  }
+
+  .categoria[hidden] {
+    display: none;
   }
 
   .categoria {
