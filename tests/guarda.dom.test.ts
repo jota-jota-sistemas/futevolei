@@ -24,6 +24,7 @@ function storeFalsa(o: {
   erroSessao?: boolean;
   erroAdmin?: boolean;
   erroOrganizador?: boolean;
+  erroVirar?: boolean;
 }) {
   const ouvintes: Array<(s: unknown) => void> = [];
   const store = {
@@ -37,6 +38,9 @@ function storeFalsa(o: {
     ),
     eOrganizador: vi.fn(async () =>
       o.erroOrganizador ? { ok: false, erro: { code: "FALHA_LEITURA" } } : { ok: true, valor: !!o.organizador }
+    ),
+    virarOrganizador: vi.fn(async () =>
+      o.erroVirar ? { ok: false, erro: { code: "FALHA_PERSISTENCIA" } } : { ok: true, valor: undefined }
     ),
     aoMudarSessao: vi.fn((cb: (s: unknown) => void) => (ouvintes.push(cb), () => {})),
   } as unknown as AuthStore;
@@ -133,12 +137,42 @@ describe("guardarAcesso: papel de organizador", () => {
     expect(store.eOrganizador).not.toHaveBeenCalled();
   });
 
-  it("conta logada que não é admin nem organizadora continua sem permissão", async () => {
+  it("conta logada comum é cadastrada como organizadora na hora e liberada", async () => {
     const aoLiberar = vi.fn();
     const { store } = storeFalsa({ sessao: true });
-    expect(await guardarAcesso({ store, irPara: vi.fn(), permitir: ["admin", "organizador"], aoLiberar })).toBe(false);
+    expect(await guardarAcesso({ store, irPara: vi.fn(), permitir: ["admin", "organizador"], aoLiberar })).toBe(true);
+    expect(store.virarOrganizador).toHaveBeenCalledTimes(1);
+    expect(aoLiberar).toHaveBeenCalledWith("organizador");
+    expect(protegido().hidden).toBe(false);
+    expect(negado().hidden).toBe(true);
+  });
+  it("quem já é organizador não é cadastrado de novo", async () => {
+    const { store } = storeFalsa({ sessao: true, organizador: true });
+    await guardarAcesso({ store, irPara: vi.fn(), permitir: ["admin", "organizador"] });
+    expect(store.virarOrganizador).not.toHaveBeenCalled();
+  });
+  it("falha ao cadastrar a conta: mostra a mensagem e nunca revela", async () => {
+    const { store } = storeFalsa({ sessao: true, erroVirar: true });
+    expect(await guardarAcesso({ store, irPara: vi.fn(), permitir: ["admin", "organizador"] })).toBe(false);
+    expect(status().hidden).toBe(false);
+    expect(status().textContent).toContain("Falha ao salvar");
+    expect(protegido().hidden).toBe(true);
+    expect(negado().hidden).toBe(true);
+  });
+  it("tela só de administrador: conta comum continua sem permissão e não é cadastrada", async () => {
+    const aoLiberar = vi.fn();
+    const { store } = storeFalsa({ sessao: true });
+    expect(await guardarAcesso({ store, irPara: vi.fn(), permitir: ["admin"], aoLiberar })).toBe(false);
     expect(negado().hidden).toBe(false);
+    expect(store.virarOrganizador).not.toHaveBeenCalled();
     expect(aoLiberar).not.toHaveBeenCalled();
+  });
+  it("visitante: a volta do login inclui o #âncora (cai direto no formulário de novo campeonato)", async () => {
+    window.history.replaceState(null, "", "/gerenciar_campeonatos#novo-campeonato");
+    const irPara = vi.fn();
+    await guardarAcesso({ store: storeFalsa({ sessao: false }).store, irPara, permitir: ["admin", "organizador"] });
+    expect(irPara).toHaveBeenCalledWith("/entrar?volta=%2Fgerenciar_campeonatos%23novo-campeonato");
+    window.history.replaceState(null, "", "/");
   });
 
   it("visitante vai para o login, sem consultar papéis", async () => {
@@ -223,7 +257,7 @@ describe("guardarAcesso: verificação extra (posse do evento)", () => {
   it("visitante e sem permissão nem chegam a verificar", async () => {
     const verificar = vi.fn(async () => true);
     await guardarAcesso({ store: storeFalsa({ sessao: false }).store, irPara: vi.fn(), permitir, verificar });
-    await guardarAcesso({ store: storeFalsa({ sessao: true }).store, irPara: vi.fn(), permitir, verificar });
+    await guardarAcesso({ store: storeFalsa({ sessao: true, erroVirar: true }).store, irPara: vi.fn(), permitir, verificar });
     expect(verificar).not.toHaveBeenCalled();
   });
 });

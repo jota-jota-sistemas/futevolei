@@ -78,7 +78,7 @@ export function mensagemDoErro(erro: CampeonatoErro): string {
     case "EMAIL_INVALIDO":
       return "Informe um e-mail válido.";
     case "NAO_ORGANIZADOR":
-      return "Essa pessoa precisa ser organizadora primeiro: em Minha conta, ela usa “Quero ser organizador”.";
+      return "Essa pessoa ainda não entrou no site. Peça para ela criar a conta ou entrar uma vez e tente de novo.";
     case "ULTIMO_DONO":
       return "O campeonato precisa de ao menos um organizador.";
     case "STATUS_INCOMPATIVEL":

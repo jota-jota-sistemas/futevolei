@@ -2,6 +2,8 @@
 //
 // Telas /entrar e /conta: link enviado, erro, redirecionamento seguro e vínculo.
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { iniciarEntrar } from "../src/scripts/entrar";
 import { avatarSeguro, iniciarConta } from "../src/scripts/conta";
 import type { AuthStore } from "../src/store/authStore";
@@ -200,11 +202,6 @@ function montarConta() {
       <p data-conta-nome></p><p data-conta-email></p><p data-conta-papel></p>
       <a data-conta-gerenciar hidden>Gerenciar</a>
       <button data-sair>Sair</button>
-      <div data-organizador-cartao>
-        <p data-organizador-texto></p>
-        <button data-virar-organizador>Quero ser organizador</button>
-        <p data-organizador-msg></p>
-      </div>
       <form data-senha-form>
         <input data-senha-nova type="password" />
         <input data-senha-confirma type="password" />
@@ -263,50 +260,47 @@ describe("/conta", () => {
     await iniciarConta({ ...storesConta(), irPara: vi.fn() });
     expect(t("[data-conta-nome]")).toBe("Ana Silva");
     expect(t("[data-conta-email]")).toBe("ana@x.com");
-    expect(t("[data-conta-papel]")).toBe("Conta comum");
     expect(document.querySelector<HTMLElement>("[data-conta-conteudo]")!.hidden).toBe(false);
     expect(document.querySelectorAll("[data-vinculo-select] option")).toHaveLength(3);
-    expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(true);
   });
-
   it("admin vê o link de gerenciamento", async () => {
     await iniciarConta({ ...storesConta({ admin: true }), irPara: vi.fn() });
     expect(t("[data-conta-papel]")).toBe("Administrador");
     expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(false);
   });
-
-  it("conta comum: convite para ser organizador, sem link de gerenciar", async () => {
-    await iniciarConta({ ...storesConta(), irPara: vi.fn() });
-    expect(document.querySelector<HTMLElement>("[data-organizador-cartao]")!.hidden).toBe(false);
-    expect(document.querySelector<HTMLElement>("[data-virar-organizador]")!.hidden).toBe(false);
-    expect(t("[data-organizador-texto]")).toContain("Organize os seus próprios campeonatos");
+  it("a página /conta não tem mais o botão 'Quero ser organizador': toda conta logada é organizadora", () => {
+    const pagina = readFileSync(join(process.cwd(), "src/pages/conta.astro"), "utf8");
+    expect(pagina).not.toMatch(/data-virar-organizador|Quero ser organizador|data-organizador-cartao/);
   });
-
-  it("'Quero ser organizador': cadastra, muda o papel e libera o link de gerenciar", async () => {
+  it("conta que ainda não está cadastrada é cadastrada sozinha e ganha o link de gerenciar", async () => {
     const s = storesConta();
     await iniciarConta({ ...s, irPara: vi.fn() });
-    document.querySelector<HTMLButtonElement>("[data-virar-organizador]")!.click();
-    await tick();
     expect(s.store.virarOrganizador).toHaveBeenCalledTimes(1);
     expect(t("[data-conta-papel]")).toBe("Organizador");
+    expect(document.querySelector<HTMLAnchorElement>("[data-conta-gerenciar]")!.getAttribute("href")).toBe(
+      "/gerenciar_campeonatos"
+    );
     expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(false);
-    expect(document.querySelector<HTMLElement>("[data-virar-organizador]")!.hidden).toBe(true);
-    expect(t("[data-organizador-texto]")).toContain("Você é organizador");
-    expect(t("[data-organizador-msg]")).toContain("Pronto");
   });
-
-  it("falha ao virar organizador: mostra a mensagem e mantém o botão", async () => {
+  it("falha ao cadastrar: a página segue funcionando como conta comum, sem link de gerenciar", async () => {
     const s = storesConta({ virarOrganizador: { ok: false, erro: { code: "FALHA_PERSISTENCIA" } } });
     await iniciarConta({ ...s, irPara: vi.fn() });
-    document.querySelector<HTMLButtonElement>("[data-virar-organizador]")!.click();
-    await tick();
-    expect(t("[data-organizador-msg]")).toBe("Falha ao salvar. Tente novamente em instantes.");
     expect(t("[data-conta-papel]")).toBe("Conta comum");
     expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(true);
-    expect(document.querySelector<HTMLElement>("[data-virar-organizador]")!.hidden).toBe(false);
-    expect(document.querySelector<HTMLButtonElement>("[data-virar-organizador]")!.disabled).toBe(false);
+    expect(document.querySelector<HTMLElement>("[data-conta-conteudo]")!.hidden).toBe(false);
   });
-
+  it("quem já é organizador não é cadastrado de novo", async () => {
+    const s = storesConta({ organizador: true });
+    await iniciarConta({ ...s, irPara: vi.fn() });
+    expect(s.store.virarOrganizador).not.toHaveBeenCalled();
+    expect(t("[data-conta-papel]")).toBe("Organizador");
+  });
+  it("administrador não é cadastrado como organizador (e o papel continua Administrador)", async () => {
+    const s = storesConta({ admin: true });
+    await iniciarConta({ ...s, irPara: vi.fn() });
+    expect(s.store.virarOrganizador).not.toHaveBeenCalled();
+    expect(t("[data-conta-papel]")).toBe("Administrador");
+  });
   it("o link 'Gerenciar': organizador vai direto aos campeonatos; administrador, ao painel", async () => {
     await iniciarConta({ ...storesConta({ organizador: true }), irPara: vi.fn() });
     expect(document.querySelector<HTMLAnchorElement>("[data-conta-gerenciar]")!.getAttribute("href")).toBe(
@@ -316,31 +310,6 @@ describe("/conta", () => {
     await iniciarConta({ ...storesConta({ admin: true, organizador: true }), irPara: vi.fn() });
     expect(document.querySelector<HTMLAnchorElement>("[data-conta-gerenciar]")!.getAttribute("href")).toBe("/gerenciar");
   });
-
-  it("virar organizador pelo botão também leva o link direto aos campeonatos", async () => {
-    await iniciarConta({ ...storesConta(), irPara: vi.fn() });
-    document.querySelector<HTMLButtonElement>("[data-virar-organizador]")!.click();
-    await tick();
-    expect(document.querySelector<HTMLAnchorElement>("[data-conta-gerenciar]")!.getAttribute("href")).toBe(
-      "/gerenciar_campeonatos"
-    );
-  });
-
-  it("quem já é organizador: papel, link de gerenciar e sem botão de cadastro", async () => {
-    await iniciarConta({ ...storesConta({ organizador: true }), irPara: vi.fn() });
-    expect(t("[data-conta-papel]")).toBe("Organizador");
-    expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(false);
-    expect(document.querySelector<HTMLElement>("[data-virar-organizador]")!.hidden).toBe(true);
-    expect(t("[data-organizador-texto]")).toContain("Você é organizador");
-  });
-
-  it("administrador não vê o cartão de organizador (e o papel continua Administrador)", async () => {
-    await iniciarConta({ ...storesConta({ admin: true, organizador: true }), irPara: vi.fn() });
-    expect(t("[data-conta-papel]")).toBe("Administrador");
-    expect(document.querySelector<HTMLElement>("[data-organizador-cartao]")!.hidden).toBe(true);
-    expect(document.querySelector<HTMLElement>("[data-conta-gerenciar]")!.hidden).toBe(false);
-  });
-
   const salvarSenha = async (nova: string, confirma: string) => {
     (document.querySelector("[data-senha-nova]") as HTMLInputElement).value = nova;
     (document.querySelector("[data-senha-confirma]") as HTMLInputElement).value = confirma;

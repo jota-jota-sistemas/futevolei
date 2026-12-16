@@ -865,7 +865,7 @@ describe("edição de campeonato (área de gerenciamento)", () => {
       expect($("[data-donos-status]").textContent).toContain("bia@x.com agora é organizador");
     });
 
-    it("adicionar e-mail inválido ou de quem não é organizador: erro claro e o campo fica marcado", async () => {
+    it("adicionar e-mail inválido ou de quem ainda não entrou no site: erro claro e o campo fica marcado", async () => {
       await iniciar();
       await tick();
       emailDono().value = "bia";
@@ -878,7 +878,7 @@ describe("edição de campeonato (área de gerenciamento)", () => {
       emailDono().value = "estranho@x.com";
       enviarDono();
       await tick();
-      expect($("[data-donos-status]").textContent).toContain("precisa ser organizadora primeiro");
+      expect($("[data-donos-status]").textContent).toContain("ainda não entrou no site");
       expect(donosNaLista()).toEqual(["ana@x.com"]);
       expect($<HTMLButtonElement>("[data-donos-adicionar]").disabled).toBe(false);
     });

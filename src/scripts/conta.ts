@@ -84,45 +84,20 @@ export async function iniciarConta(opcoes: OpcoesConta): Promise<void> {
     avatar.hidden = false;
   }
 
-  // ---- Organizador: qualquer conta logada pode se tornar organizadora ----
-  // Administrador gerencia tudo, então não precisa do cartão. O organizador
-  // gerencia só os eventos em que é dono (o banco confere).
-  const linkGerenciar = q<HTMLAnchorElement>("[data-conta-gerenciar]");
-  const cartaoOrganizador = q("[data-organizador-cartao]");
-  const textoOrganizador = q("[data-organizador-texto]");
-  const botaoOrganizador = q<HTMLButtonElement>("[data-virar-organizador]");
-  const msgOrganizador = q("[data-organizador-msg]");
-
-  const desenharOrganizador = () => {
-    if (linkGerenciar) {
-      // Administrador: painel (jogadores e campeonatos). Organizador: direto aos campeonatos.
-      linkGerenciar.href = admin ? hrefGerenciar() : hrefGerenciarCampeonatos();
-      linkGerenciar.hidden = !(admin || organizador);
-    }
-    if (cartaoOrganizador) cartaoOrganizador.hidden = admin;
-    if (textoOrganizador) {
-      textoOrganizador.textContent = organizador
-        ? "Você é organizador: cria e gerencia os seus próprios campeonatos."
-        : "Organize os seus próprios campeonatos: cadastre eventos e gerencie categorias, duplas e chaveamentos deles.";
-    }
-    if (botaoOrganizador) botaoOrganizador.hidden = organizador;
-  };
-  desenharOrganizador();
-
-  botaoOrganizador?.addEventListener("click", async () => {
-    botaoOrganizador.disabled = true;
-    const r = await store.virarOrganizador();
-    botaoOrganizador.disabled = false;
-    if (!r.ok) {
-      if (msgOrganizador) msgOrganizador.textContent = mensagemAuth(r.erro);
-      return;
-    }
-    organizador = true;
+  // ---- Organizador: toda conta logada é organizadora ----
+  // O cadastro é automático (menu do topo e telas de gerenciamento); aqui só
+  // garante, caso esta seja a primeira página aberta, e mostra o atalho. O
+  // organizador gerencia só os eventos em que é dono (o banco confere).
+  if (!admin && !organizador) {
+    organizador = (await store.virarOrganizador()).ok;
     desenharPapel();
-    desenharOrganizador();
-    if (msgOrganizador) msgOrganizador.textContent = "Pronto! Você já pode criar e gerenciar campeonatos.";
-  });
-
+  }
+  const linkGerenciar = q<HTMLAnchorElement>("[data-conta-gerenciar]");
+  if (linkGerenciar) {
+    // Administrador: painel (jogadores e campeonatos). Organizador: direto aos campeonatos.
+    linkGerenciar.href = admin ? hrefGerenciar() : hrefGerenciarCampeonatos();
+    linkGerenciar.hidden = !(admin || organizador);
+  }
   // ---- Vínculo com jogador ----
   const seletor = q<HTMLSelectElement>("[data-vinculo-select]");
   const botaoVincular = q<HTMLButtonElement>("[data-vincular]");
