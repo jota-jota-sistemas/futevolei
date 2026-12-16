@@ -57,7 +57,8 @@ export async function guardarAcesso(opcoes: OpcoesGuarda): Promise<boolean> {
   const raiz = opcoes.raiz ?? document;
   const irPara = opcoes.irPara ?? ((url: string) => window.location.replace(url));
   const caminhoAtual =
-    opcoes.caminhoAtual ?? (() => window.location.pathname + window.location.search);
+    opcoes.caminhoAtual ??
+    (() => window.location.pathname + window.location.search + window.location.hash);
 
   const permitir: readonly PapelGerenciar[] = opcoes.permitir ?? ["admin"];
 
@@ -95,6 +96,16 @@ export async function guardarAcesso(opcoes: OpcoesGuarda): Promise<boolean> {
       return false;
     }
     ehOrganizador = organizador.valor;
+    // Qualquer conta logada é organizadora: quem ainda não está cadastrada é
+    // cadastrada agora (idempotente; o banco só deixa gravar o próprio e-mail).
+    if (!ehOrganizador) {
+      const virou = await store.virarOrganizador();
+      if (!virou.ok) {
+        mostrarStatus(mensagemAuth(virou.erro));
+        return false;
+      }
+      ehOrganizador = true;
+    }
   }
 
   const papel = acessoGerenciar(sessao.valor, ehAdmin, ehOrganizador);

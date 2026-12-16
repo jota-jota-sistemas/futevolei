@@ -74,9 +74,9 @@ export interface HrefsConta {
 
 /**
  * Itens de conta para o estado dado: visitante vê "Entrar"; logado vê "Minha
- * conta"; administrador e organizador veem também "Gerenciar": o administrador
- * abre o painel (jogadores e campeonatos) e o organizador vai direto à lista de
- * campeonatos, a única área dele. Os itens públicos
+ * conta"; o administrador vê também "Gerenciar" (painel de jogadores e
+ * campeonatos) e o organizador (toda conta logada) vê "Meus eventos", que vai
+ * direto à lista de campeonatos, a única área dele. Os itens públicos
  * (ITENS_MENU) não mudam.
  */
 export function itensConta(estado: EstadoConta, hrefs: HrefsConta): ItemConta[] {
@@ -85,9 +85,9 @@ export function itensConta(estado: EstadoConta, hrefs: HrefsConta): ItemConta[] 
   if (estado === "admin") {
     return [{ rotulo: "Gerenciar", href: hrefs.gerenciar, secundario: true }, conta];
   }
-  // O organizador só gerencia campeonatos: pula o painel (um clique a menos).
+  // O organizador só gerencia os próprios campeonatos: pula o painel (um clique a menos).
   if (estado === "organizador") {
-    return [{ rotulo: "Gerenciar", href: hrefs.gerenciarCampeonatos, secundario: true }, conta];
+    return [{ rotulo: "Meus eventos", href: hrefs.gerenciarCampeonatos, secundario: true }, conta];
   }
   return [conta];
 }

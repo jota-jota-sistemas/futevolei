@@ -60,9 +60,14 @@ describe("guarda: o caminho de gerenciamento fica restrito à própria área", (
   // Arquivos autorizados a citar os caminhos: as páginas de gerenciamento e o módulo
   // de rotas que só elas importam.
   const AREAS = ["gerenciar", "gerenciar_jogadores", "gerenciar_campeonatos"];
+  const HERO = `components${sep}Hero.astro`;
   const permitido = (rel: string) =>
     AREAS.some((area) => rel.startsWith(`pages${sep}${area}${sep}`)) ||
     rel === `scripts${sep}rotas-gerenciar.ts`;
+  // O botão "Criar evento" da home é público de propósito (visitante vai ao login e
+  // volta ao formulário): o Hero pode citar SÓ a lista de campeonatos, nunca o painel
+  // nem a área de jogadores, que seguem restritos a administradores.
+  const comoLiteralAdmin = /["'`]\/?gerenciar_jogadores|["'`]\/gerenciar(?=["'`/?#])/;
 
   // Procura o caminho como STRING LITERAL (aspas ou crase logo antes). Menções
   // em comentários não contam: não chegam ao resultado do build.
@@ -72,8 +77,16 @@ describe("guarda: o caminho de gerenciamento fica restrito à própria área", (
     const infratores = arquivos(RAIZ)
       .map((f) => relative(RAIZ, f))
       .filter((rel) => /\.(ts|astro|js|mjs)$/.test(rel) && !permitido(rel))
-      .filter((rel) => comoLiteral.test(readFileSync(join(RAIZ, rel), "utf8")));
+      .filter((rel) =>
+        (rel === HERO ? comoLiteralAdmin : comoLiteral).test(readFileSync(join(RAIZ, rel), "utf8")),
+      );
     expect(infratores).toEqual([]);
+  });
+
+  it("o botão 'Criar evento' da home leva à lista de campeonatos, visível para todos", () => {
+    const hero = readFileSync(join(RAIZ, HERO), "utf8");
+    expect(hero).toMatch(/gerenciar_campeonatos#novo-campeonato/);
+    expect(hero).not.toMatch(/data-criar-evento|hero__criar[^>]*\bhidden\b/);
   });
 
   it("a guarda funciona: as páginas de gerenciamento CITAM o caminho (senão o teste não prova nada)", () => {

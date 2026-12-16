@@ -15,9 +15,9 @@ describe("itensConta", () => {
     expect(itensConta("admin", H).map((i) => i.rotulo)).toEqual(["Gerenciar", "Minha conta"]);
   });
 
-  it("organizador também vê 'Gerenciar', mas vai direto à lista de campeonatos (sem passar pelo painel)", () => {
+  it("organizador vê 'Meus eventos' e vai direto à lista de campeonatos (sem passar pelo painel)", () => {
     const itens = itensConta("organizador", H);
-    expect(itens.map((i) => i.rotulo)).toEqual(["Gerenciar", "Minha conta"]);
+    expect(itens.map((i) => i.rotulo)).toEqual(["Meus eventos", "Minha conta"]);
     expect(itens[0].href).toBe("/c");
     expect(itens[0].secundario).toBe(true);
     // O administrador continua no painel.
@@ -49,12 +49,15 @@ function montar() {
 const textos = () =>
   Array.from(document.querySelectorAll("[data-menu-conta] a")).map((a) => a.textContent);
 
-function storeFalsa(sessao: boolean, admin: boolean, organizador = false) {
+function storeFalsa(sessao: boolean, admin: boolean, organizador = false, virarOk = true) {
   const ouvintes: Array<(s: unknown) => void> = [];
   const store = {
     sessaoAtual: vi.fn(async () => ({ ok: true, valor: sessao ? { userId: "u", email: "a@b.c" } : null })),
     eAdmin: vi.fn(async () => ({ ok: true, valor: admin })),
     eOrganizador: vi.fn(async () => ({ ok: true, valor: organizador })),
+    virarOrganizador: vi.fn(async () =>
+      virarOk ? { ok: true, valor: undefined } : { ok: false, erro: { code: "FALHA_PERSISTENCIA" } }
+    ),
     aoMudarSessao: vi.fn((cb: (s: unknown) => void) => (ouvintes.push(cb), () => {})),
   } as unknown as AuthStore;
   return { store, ouvintes };
@@ -70,8 +73,14 @@ describe("iniciarMenuConta", () => {
     expect(textos()).toEqual(["Entrar"]);
   });
 
-  it("logado comum: 'Minha conta', sem 'Gerenciar'", async () => {
+  it("logado comum: é cadastrado como organizador na hora e vê 'Meus eventos'", async () => {
     const { store } = storeFalsa(true, false);
+    await iniciarMenuConta({ criarStore: () => store, chavesStorage: () => ["sb-a-auth-token"] });
+    expect(store.virarOrganizador).toHaveBeenCalledTimes(1);
+    expect(textos()).toEqual(["Meus eventos", "Minha contaConta"]);
+  });
+  it("falha ao cadastrar: o menu fica só com 'Minha conta' (nada quebra)", async () => {
+    const { store } = storeFalsa(true, false, false, false);
     await iniciarMenuConta({ criarStore: () => store, chavesStorage: () => ["sb-a-auth-token"] });
     expect(textos()).toEqual(["Minha contaConta"]);
   });
@@ -86,11 +95,12 @@ describe("iniciarMenuConta", () => {
     expect(a.hasAttribute("data-astro-cid-x")).toBe(true);
   });
 
-  it("organizador: 'Gerenciar' e 'Minha conta'", async () => {
+  it("organizador já cadastrado: 'Meus eventos' e 'Minha conta', sem cadastrar de novo", async () => {
     const { store } = storeFalsa(true, false, true);
     await iniciarMenuConta({ criarStore: () => store, chavesStorage: () => ["sb-a-auth-token"] });
-    expect(textos()).toEqual(["Gerenciar", "Minha contaConta"]);
+    expect(textos()).toEqual(["Meus eventos", "Minha contaConta"]);
     expect(store.eOrganizador).toHaveBeenCalled();
+    expect(store.virarOrganizador).not.toHaveBeenCalled();
     expect(document.querySelector("[data-menu-conta] a")!.getAttribute("href")).toBe("/gerenciar_campeonatos");
   });
 

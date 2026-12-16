@@ -95,8 +95,12 @@ export async function iniciarMenuConta(opcoes: OpcoesMenuConta = {}): Promise<vo
         desenhar(contenedor, modelo, "admin", pathname);
         return;
       }
+      // Qualquer conta logada é organizadora: se ainda não está cadastrada, o
+      // cadastro é feito aqui (idempotente; o banco só deixa gravar o próprio e-mail).
       const organizador = await store.eOrganizador();
-      if (organizador.ok && organizador.valor) desenhar(contenedor, modelo, "organizador", pathname);
+      if (!organizador.ok) return;
+      const ehOrganizador = organizador.valor || (await store.virarOrganizador()).ok;
+      if (ehOrganizador) desenhar(contenedor, modelo, "organizador", pathname);
     };
 
     const sessao = await store.sessaoAtual();

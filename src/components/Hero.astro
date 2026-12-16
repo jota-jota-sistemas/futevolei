@@ -43,8 +43,8 @@ const bg = imagem ? comBase(imagem) : null;
       <p class="hero__subtitulo">
         Campeonatos, partidas e experiências de futevôlei em um só lugar.
       </p>
-      {/* Sem link no HTML: o script (criar-evento-home) revela e preenche para gestores. */}
-      <a class="btn-destaque hero__criar" data-criar-evento hidden>
+      {/* Visível para todos: quem não está logado é levado ao login e volta ao formulário. */}
+      <a class="btn-destaque hero__criar" href={comBase("/gerenciar_campeonatos#novo-campeonato")}>
         <span aria-hidden="true">+</span> Criar evento
       </a>
     </div>
@@ -122,10 +122,6 @@ const bg = imagem ? comBase(imagem) : null;
     margin-top: 1.25rem;
     justify-content: center;
     gap: 0.4rem;
-  }
-
-  .hero__criar[hidden] {
-    display: none;
   }
 
   .hero__conteudo :global(.busca) {
