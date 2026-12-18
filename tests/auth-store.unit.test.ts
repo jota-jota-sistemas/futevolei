@@ -12,7 +12,6 @@ interface Opcoes {
   select?: { data: unknown; error: unknown };
   insert?: { data: unknown; error: unknown };
   update?: { data: unknown; error: unknown };
-  otp?: { error: unknown };
   oauth?: { error: unknown };
   senha?: { error: unknown };
   signUp?: { data: unknown; error: unknown };
@@ -39,7 +38,6 @@ function fake(o: Opcoes = {}) {
       if (o.lancar) throw new Error("rede");
       return { data: { session: "session" in o ? o.session : SESSAO }, error: null };
     }),
-    signInWithOtp: vi.fn(async (a: unknown) => (reg("otp", a), o.otp ?? { error: null })),
     signInWithOAuth: vi.fn(async (a: unknown) => (reg("oauth", a), o.oauth ?? { error: null })),
     signInWithPassword: vi.fn(async (a: unknown) => (reg("senha", a), o.senha ?? { error: null })),
     signUp: vi.fn(async (a: unknown) => (reg("signUp", a), o.signUp ?? { data: { session: null }, error: null })),
@@ -73,29 +71,10 @@ const store = (o?: Opcoes) => {
 };
 
 describe("login", () => {
-  it("link mágico: normaliza o e-mail e usa o retorno", async () => {
-    const { s, chamadas } = store();
-    const r = await s.entrarComLinkMagico("  Ana@Exemplo.COM ", "/conta");
-    expect(r.ok).toBe(true);
-    expect(chamadas.otp[0]).toMatchObject({
-      email: "ana@exemplo.com",
-      options: { emailRedirectTo: "https://site/entrar?volta=/conta" },
-    });
+  it("a store não tem mais o login por link mágico (só senha, Google e redefinição)", () => {
+    const { s } = store();
+    expect((s as unknown as Record<string, unknown>).entrarComLinkMagico).toBeUndefined();
   });
-
-  it("link mágico: e-mail inválido nem chama a rede", async () => {
-    const { s, auth } = store();
-    const r = await s.entrarComLinkMagico("ana");
-    expect(r).toEqual({ ok: false, erro: { code: "EMAIL_INVALIDO" } });
-    expect(auth.signInWithOtp).not.toHaveBeenCalled();
-  });
-
-  it("link mágico: limite de envios do provedor", async () => {
-    const { s } = store({ otp: { error: { status: 429, message: "rate limit" } } });
-    const r = await s.entrarComLinkMagico("a@b.com");
-    expect(r).toEqual({ ok: false, erro: { code: "LIMITE_ENVIOS" } });
-  });
-
   it("Google: pede o provedor google com o retorno", async () => {
     const { s, chamadas } = store();
     expect((await s.entrarComGoogle()).ok).toBe(true);
