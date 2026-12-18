@@ -178,7 +178,7 @@ export async function iniciarConta(opcoes: OpcoesConta): Promise<void> {
     desenharVinculo();
   });
 
-  // ---- Senha: quem entrou pelo link mágico pode criar uma; quem já tem, trocar ----
+  // ---- Senha: quem ainda não tem (conta antiga) pode criar uma; quem já tem, trocar ----
   const formSenha = q<HTMLFormElement>("[data-senha-form]");
   const campoSenha = q<HTMLInputElement>("[data-senha-nova]");
   const campoConfirma = q<HTMLInputElement>("[data-senha-confirma]");

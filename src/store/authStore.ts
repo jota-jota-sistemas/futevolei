@@ -22,8 +22,6 @@ import { comBase } from "../utils/url";
 export interface AuthStore {
   /** Inicia o login com Google (redireciona o navegador). */
   entrarComGoogle(volta?: string): Promise<ResultadoAuth<void>>;
-  /** Envia o link mágico para o e-mail informado. */
-  entrarComLinkMagico(email: string, volta?: string): Promise<ResultadoAuth<void>>;
   /** Entra com e-mail e senha. */
   entrarComSenha(email: string, senha: string): Promise<ResultadoAuth<void>>;
   /**
@@ -166,22 +164,6 @@ export function criarAuthStoreBrowser(
         const { error } = await c.auth.signInWithOAuth({
           provider: "google",
           options: { redirectTo: retorno(volta) },
-        });
-        if (error) return { ok: false, erro: mapearErroAuth(error) };
-        return { ok: true, valor: undefined };
-      } catch {
-        return falha("FALHA_REDE");
-      }
-    },
-
-    async entrarComLinkMagico(email, volta) {
-      const valido = validarEmail(email);
-      if (valido === null) return { ok: false, erro: { code: "EMAIL_INVALIDO" } };
-      try {
-        const c = await obterClient();
-        const { error } = await c.auth.signInWithOtp({
-          email: valido,
-          options: { emailRedirectTo: retorno(volta), shouldCreateUser: true },
         });
         if (error) return { ok: false, erro: mapearErroAuth(error) };
         return { ok: true, valor: undefined };

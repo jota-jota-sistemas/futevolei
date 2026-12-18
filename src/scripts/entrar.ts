@@ -1,8 +1,10 @@
 // src/scripts/entrar.ts
 //
-// Tela /entrar: login com e-mail e senha, "esqueci minha senha", link mágico e
-// Google (botão hoje fora da tela). Criar conta é outra página (/criar-conta). Se a pessoa já está logada (ou
-// acabou de voltar do Google / do link do e-mail), segue para o destino.
+// Tela /entrar: login só com e-mail e senha, mais "esqueci minha senha" (também é o
+// caminho de quem nunca definiu senha) e Google (botão hoje fora da tela). Criar conta
+// é outra página (/criar-conta). Se a pessoa já está logada (ou acabou de voltar do
+// Google / de um link do e-mail, como o de confirmação ou o de redefinir senha),
+// segue para o destino.
 //
 // O destino vem de `?volta=` e é validado contra open redirect (caminhoSeguro).
 
@@ -33,7 +35,6 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
   const campoSenha = q<HTMLInputElement>("[data-senha]");
   const botaoEntrar = q<HTMLButtonElement>("[data-entrar-senha]");
   const linkCriarConta = q<HTMLAnchorElement>("[data-criar-conta-link]");
-  const botaoLink = q<HTMLButtonElement>("[data-enviar-link]");
   const botaoEsqueci = q<HTMLButtonElement>("[data-esqueci]");
   const erro = q("[data-entrar-erro]");
   const sucesso = q("[data-entrar-sucesso]");
@@ -81,7 +82,7 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
     }
   });
 
-  const acoes = [botaoEntrar, botaoLink, botaoEsqueci];
+  const acoes = [botaoEntrar, botaoEsqueci];
 
   /** Roda uma ação com os botões desabilitados e limpa as mensagens antes. */
   const executar = async (acao: () => Promise<void>) => {
@@ -111,20 +112,6 @@ export async function iniciarEntrar(opcoes: OpcoesEntrar): Promise<void> {
       irPara(destino);
     });
   });
-
-  // Link mágico: não depende da senha.
-  botaoLink?.addEventListener("click", () =>
-    executar(async () => {
-      const r = await store.entrarComLinkMagico(emailDigitado(), voltaSegura || undefined);
-      if (!r.ok) {
-        mostrarErro(mensagemAuth(r.erro));
-        return;
-      }
-      mostrarSucesso(
-        `Enviamos um link de acesso para ${emailNormalizado()}. Abra o e-mail e toque no link para entrar.`
-      );
-    })
-  );
 
   // Resposta neutra: não diz se o e-mail tem conta.
   botaoEsqueci?.addEventListener("click", () =>

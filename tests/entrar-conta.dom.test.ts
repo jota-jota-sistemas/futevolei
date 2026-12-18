@@ -22,7 +22,6 @@ function montarEntrar() {
         <button type="submit" data-entrar-senha>Entrar</button>
         <a data-criar-conta-link href="/criar-conta">Criar conta</a>
         <button type="button" data-esqueci>Esqueci</button>
-        <button type="button" data-enviar-link>Link</button>
       </form>
       <p data-entrar-erro></p><p data-entrar-sucesso></p>
     </div>`;
@@ -34,7 +33,6 @@ const OK = { ok: true, valor: undefined };
 function storeEntrar(
   o: {
     sessao?: boolean;
-    otp?: unknown;
     google?: unknown;
     senha?: unknown;
     esqueci?: unknown;
@@ -44,7 +42,6 @@ function storeEntrar(
   const store = {
     sessaoAtual: vi.fn(async () => ({ ok: true, valor: o.sessao ? { userId: "u", email: "a@b.c" } : null })),
     aoMudarSessao: vi.fn((cb: (s: unknown) => void) => (ouvintes.push(cb), () => {})),
-    entrarComLinkMagico: vi.fn(async () => o.otp ?? { ok: true, valor: undefined }),
     entrarComGoogle: vi.fn(async () => o.google ?? { ok: true, valor: undefined }),
     entrarComSenha: vi.fn(async () => o.senha ?? OK),
     pedirRedefinicaoSenha: vi.fn(async () => o.esqueci ?? OK),
@@ -75,26 +72,14 @@ describe("/entrar", () => {
     expect(document.querySelector<HTMLElement>("[data-entrar-estado]")!.hidden).toBe(true);
   });
 
-  it("link enviado: mostra confirmação com o e-mail e repassa a volta", async () => {
-    const { store } = storeEntrar();
-    await iniciarEntrar({ store, volta: "/gerenciar_jogadores", irPara: vi.fn() });
-    preencher(" Ana@Exemplo.com ");
-    await clicar("[data-enviar-link]");
-    expect(store.entrarComLinkMagico).toHaveBeenCalledWith("Ana@Exemplo.com", "/gerenciar_jogadores");
-    expect(t("[data-entrar-sucesso]")).toContain("ana@exemplo.com");
-    expect(t("[data-entrar-erro]")).toBe("");
-    expect(store.entrarComSenha).not.toHaveBeenCalled();
+  it("a tela de login não oferece mais o link mágico: só e-mail e senha", () => {
+    const pagina = readFileSync(join(process.cwd(), "src/pages/entrar.astro"), "utf8");
+    expect(pagina).not.toMatch(/data-enviar-link|Prefiro receber um link/);
+    // O que fica: entrar com senha, esqueci a senha e criar conta.
+    expect(pagina).toMatch(/data-entrar-senha/);
+    expect(pagina).toMatch(/data-esqueci/);
+    expect(pagina).toMatch(/data-criar-conta-link/);
   });
-
-  it("link mágico funciona com a senha em branco e não a envia", async () => {
-    const { store } = storeEntrar();
-    await iniciarEntrar({ store, volta: null, irPara: vi.fn() });
-    preencher("ana@x.com", "");
-    await clicar("[data-enviar-link]");
-    expect(store.entrarComLinkMagico).toHaveBeenCalledWith("ana@x.com", undefined);
-    expect(t("[data-entrar-erro]")).toBe("");
-  });
-
   it("entrar com senha: chama a store e vai para o destino", async () => {
     const irPara = vi.fn();
     const { store } = storeEntrar();
@@ -103,7 +88,6 @@ describe("/entrar", () => {
     await enviarForm();
     expect(store.entrarComSenha).toHaveBeenCalledWith("ana@x.com", "segredo1");
     expect(irPara).toHaveBeenCalledWith("/gerenciar_jogadores");
-    expect(store.entrarComLinkMagico).not.toHaveBeenCalled();
   });
 
   it("entrar com senha: credenciais erradas mostram a mensagem e não redirecionam", async () => {
@@ -112,7 +96,8 @@ describe("/entrar", () => {
     await iniciarEntrar({ store, volta: null, irPara });
     preencher("ana@x.com", "errada");
     await enviarForm();
-    expect(t("[data-entrar-erro]")).toBe("E-mail ou senha incorretos.");
+    expect(t("[data-entrar-erro]")).toContain("E-mail ou senha incorretos.");
+    expect(t("[data-entrar-erro]")).toContain("Esqueci minha senha");
     expect(irPara).not.toHaveBeenCalled();
     expect(document.querySelector<HTMLButtonElement>("[data-entrar-senha]")!.disabled).toBe(false);
   });
@@ -146,14 +131,6 @@ describe("/entrar", () => {
     const { store } = storeEntrar({ esqueci: { ok: false, erro: { code: "EMAIL_INVALIDO" } } });
     await iniciarEntrar({ store, volta: null, irPara: vi.fn() });
     await clicar("[data-esqueci]");
-    expect(t("[data-entrar-erro]")).toBe("Informe um e-mail válido.");
-    expect(t("[data-entrar-sucesso]")).toBe("");
-  });
-
-  it("erro do envio vira mensagem em pt-BR", async () => {
-    const { store } = storeEntrar({ otp: { ok: false, erro: { code: "EMAIL_INVALIDO" } } });
-    await iniciarEntrar({ store, volta: null, irPara: vi.fn() });
-    await clicar("[data-enviar-link]");
     expect(t("[data-entrar-erro]")).toBe("Informe um e-mail válido.");
     expect(t("[data-entrar-sucesso]")).toBe("");
   });

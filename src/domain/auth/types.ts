@@ -5,7 +5,7 @@
 /** Sessão mínima que o site precisa conhecer. */
 export interface Sessao {
   userId: string;
-  /** E-mail verificado pelo provedor (Google ou link mágico), se houver. */
+  /** E-mail verificado pelo provedor (Google ou link de confirmação), se houver. */
   email: string | null;
 }
 

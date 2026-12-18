@@ -66,7 +66,8 @@ const MENSAGENS: Record<AuthErroCode, string> = {
   EMAIL_INVALIDO: "Informe um e-mail válido.",
   EMAIL_JA_CADASTRADO: "Esse e-mail já tem conta. Entre com a sua senha ou use “Esqueci minha senha”.",
   SENHA_INVALIDA: "A senha deve ter de 6 a 72 caracteres e ser diferente da atual.",
-  CREDENCIAIS_INVALIDAS: "E-mail ou senha incorretos.",
+  CREDENCIAIS_INVALIDAS:
+    "E-mail ou senha incorretos. Se você sempre entrou por link e ainda não tem senha, toque em “Esqueci minha senha”.",
   EMAIL_NAO_CONFIRMADO: "Confirme seu e-mail pelo link que enviamos antes de entrar.",
   LIMITE_ENVIOS: "Muitos pedidos em pouco tempo. Aguarde alguns minutos e tente de novo.",
   FALHA_REDE: "Sem conexão com o servidor. Verifique sua internet e tente de novo.",
