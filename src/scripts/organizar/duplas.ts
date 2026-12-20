@@ -20,6 +20,7 @@ import { rotuloDupla, gerarNomeDupla } from "../../domain/pairs/nome";
 import { validarDuplaCandidata, listarDuplasOrdenadas } from "../../domain/pairs/validation";
 import { acharDuplaRepetida } from "../../domain/pairs/repetida";
 import { duplasForaDaChave, planejarDuplasTardias, type ResultadoTardia } from "../../domain/bracket/tardia";
+import { resumirPlacares } from "../../domain/bracket/placares";
 import { mensagemErro } from "./mensagens";
 import { ligarRascunho, type Rascunho } from "./rascunho";
 import type { OpcoesToast } from "./toast";
@@ -91,6 +92,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   let ocupado = false; // anti duplo toque em qualquer gravação desta seção
   let editandoId: string | null = null;
   let confirmandoWoId: string | null = null; // dupla com a confirmação de W.O. aberta
+  let confirmandoRemocaoId: string | null = null; // dupla com a confirmação de remoção (chave gerada) aberta
   let confirmandoTardiaId: string | null = null; // dupla fora da chave com a confirmação aberta
   let painelTardia: HTMLElement | null = null; // confirmação aberta pelo formulário
 
@@ -651,6 +653,82 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
   // ----------------------------------------------------------------------
   // W.O. / desistência (com o chaveamento já gerado)
   // ----------------------------------------------------------------------
+  /**
+   * Chave já gerada, mas sem nenhum placar: remover a dupla descarta a chave
+   * (a pessoa gera de novo). Pede confirmação antes.
+   */
+  function abrirConfirmacaoRemocao(dupla: Pair, li: HTMLElement): void {
+    li.replaceChildren();
+    li.classList.add("org__dupla--editando");
+
+    const painel = document.createElement("div");
+    painel.className = "org__dupla-edicao";
+    painel.setAttribute("role", "alertdialog");
+    painel.setAttribute("aria-label", `Confirmar a remoção da dupla ${rotuloDupla(dupla)}`);
+
+    const texto = document.createElement("p");
+    texto.className = "org__dupla-wo-aviso";
+    texto.textContent =
+      `Remover ${rotuloDupla(dupla)}? O chaveamento desta categoria será descartado ` +
+      "(nenhum placar foi lançado) e você precisará gerá-lo de novo. Isso não pode ser desfeito.";
+
+    const msg = document.createElement("p");
+    msg.className = "org__erro";
+    msg.setAttribute("role", "alert");
+
+    const acoes = document.createElement("div");
+    acoes.className = "org__dupla-acoes";
+    const confirmar = document.createElement("button");
+    confirmar.type = "button";
+    confirmar.className = "org__botao org__botao--perigo";
+    confirmar.textContent = "Remover e descartar a chave";
+    confirmar.addEventListener("click", () => {
+      confirmar.disabled = true;
+      void removerComChave(dupla, msg).finally(() => {
+        confirmar.disabled = false;
+      });
+    });
+    const cancelar = document.createElement("button");
+    cancelar.type = "button";
+    cancelar.className = "org__botao";
+    cancelar.textContent = "Cancelar";
+    cancelar.addEventListener("click", () => {
+      confirmandoRemocaoId = null;
+      render();
+    });
+    acoes.append(confirmar, cancelar);
+
+    painel.append(texto, msg, acoes);
+    li.append(painel);
+    cancelar.focus(); // o foco cai no gesto seguro, não no destrutivo
+  }
+
+  async function removerComChave(dupla: Pair, msg: HTMLElement): Promise<void> {
+    if (ocupado) return;
+    msg.textContent = "";
+    travar(true);
+    try {
+      const res = await store.removerDuplaDescartandoChave(ref, dupla.id);
+      if (!res.ok) {
+        const texto = mensagemErro(res.erro);
+        msg.textContent = texto;
+        avisar({ texto, tipo: "erro" });
+        return;
+      }
+      estado.duplas = estado.duplas.filter((d) => d.id !== dupla.id);
+      delete estado.vinculos[dupla.id];
+      estado.bracket = null;
+      confirmandoRemocaoId = null;
+      render();
+      deps.aoMudar();
+      avisar({
+        texto: `Dupla ${rotuloDupla(dupla)} removida. O chaveamento foi descartado: gere-o de novo.`,
+      });
+    } finally {
+      travar(false);
+    }
+  }
+
   function abrirConfirmacaoWO(dupla: Pair, li: HTMLElement): void {
     li.replaceChildren();
     li.classList.add("org__dupla--editando");
@@ -782,6 +860,14 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     ) {
       confirmandoWoId = null;
     }
+    if (
+      confirmandoRemocaoId !== null &&
+      (!travadas ||
+        resumirPlacares(estado.bracket).comPlacar > 0 ||
+        !estado.duplas.some((d) => d.id === confirmandoRemocaoId))
+    ) {
+      confirmandoRemocaoId = null;
+    }
     if (!travadas) fecharPainelTardia();
 
     // Com a chave gerada, as duplas inscritas depois do sorteio ainda não estão
@@ -793,6 +879,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
       confirmandoTardiaId = null;
     }
 
+    const semPlacares = travadas && resumirPlacares(estado.bracket).comPlacar === 0;
     for (const dupla of estado.duplas) {
       const li = document.createElement("li");
       li.className = "org__dupla";
@@ -810,6 +897,11 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
         continue;
       }
 
+      if (dupla.id === confirmandoRemocaoId) {
+        lista.append(li);
+        abrirConfirmacaoRemocao(dupla, li);
+        continue;
+      }
       if (dupla.id === confirmandoTardiaId) {
         lista.append(li);
         abrirConfirmacaoForaDaChave(dupla, li);
@@ -880,6 +972,20 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
           rem.title = "Remover";
           rem.setAttribute("aria-label", `Remover dupla ${rotuloDupla(dupla)}`);
           rem.addEventListener("click", () => void remover(dupla));
+          acoes.append(rem);
+        } else if (semPlacares) {
+          // Chave gerada, mas ninguém jogou: dá para remover descartando a chave.
+          const rem = document.createElement("button");
+          rem.type = "button";
+          rem.className = "org__acao-linha org__remover";
+          rem.textContent = "✕";
+          rem.title = "Remover (descarta o chaveamento)";
+          rem.setAttribute("aria-label", `Remover dupla ${rotuloDupla(dupla)} e descartar o chaveamento`);
+          rem.addEventListener("click", () => {
+            if (ocupado) return;
+            confirmandoRemocaoId = dupla.id;
+            render();
+          });
           acoes.append(rem);
         }
         if (travadas && foraDaChave.has(dupla.id)) {

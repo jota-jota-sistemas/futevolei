@@ -75,8 +75,10 @@ function montar(duplas: Pair[], bracket: Bracket | null) {
   return { estado, aoMudar };
 }
 
+// Jogo já decidido: com placar lançado, remover a dupla continua indisponível.
+const JOGO = { id: "m1", a: { bye: false }, b: { bye: false }, placarA: 18, placarB: 10, vencedorId: "1" };
 const chaveamento = (duplas: Pair[]): Bracket =>
-  ({ matches: [{ id: "m1" }], duplas, campeaId: null }) as unknown as Bracket;
+  ({ matches: [JOGO], duplas, campeaId: null }) as unknown as Bracket;
 
 const salvarEdicao = () =>
   q<HTMLFormElement>(".org__dupla-edicao").dispatchEvent(new Event("submit", { cancelable: true }));
@@ -108,7 +110,7 @@ describe("editar dupla com o chaveamento gerado", () => {
     expect(noBracket.nomeDupla).toContain("Ana Lima");
     expect(noBracket.seed).toBe(1); // a posição na chave não muda
     expect(estado.bracket!.duplas.find((d) => d.id === "2")!.atletaA).toBe("Cris"); // as outras ficam
-    expect(estado.bracket!.matches).toEqual([{ id: "m1" }]); // os jogos não são tocados
+    expect(estado.bracket!.matches).toEqual([JOGO]); // os jogos não são tocados
     expect(estado.duplas.find((d) => d.id === "1")!.atletaA).toBe("Ana Lima");
     expect(qa(".org__dupla-nome").map((e) => e.textContent)).toContain("Ana Lima & Bia");
     expect(aoMudar).toHaveBeenCalled(); // a página redesenha a chave com o nome novo

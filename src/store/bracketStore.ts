@@ -112,6 +112,14 @@ export interface BracketStore {
   // Duplas (R1)
   adicionarDupla(ref: CategoryRef, dados: NovaDupla): Promise<Result<Pair>>;
   removerDupla(duplaId: PairId): Promise<Result<void>>; // bloqueia se há bracket (R1.6)
+  /**
+   * Remove a dupla mesmo com o chaveamento já gerado, DESCARTANDO o chaveamento
+   * da categoria (o organizador gera de novo). Só vale enquanto nenhum placar foi
+   * lançado: com placar ou vencedor (inclui W.O.) devolve REMOCAO_COM_RESULTADOS,
+   * e com o campeonato finalizado, REMOCAO_BLOQUEADA. Sem chaveamento, age como
+   * `removerDupla`.
+   */
+  removerDuplaDescartandoChave(ref: CategoryRef, duplaId: PairId): Promise<Result<void>>;
   listarDuplas(ref: CategoryRef): Promise<Result<Pair[]>>; // ordenação R1.7; vazio R1.8
   /**
    * Inscreve várias duplas de uma vez (UMA escrita: se algo falhar, nada entra).
@@ -439,6 +447,82 @@ export function criarBracketStoreBrowser(
       return { ok: true, valor: undefined };
     },
 
+    // -----------------------------------------------------------------------
+    // Remover dupla com a chave gerada (sem resultados): descarta a chave
+    // -----------------------------------------------------------------------
+    async removerDuplaDescartandoChave(
+      ref: CategoryRef,
+      duplaId: PairId,
+    ): Promise<Result<void>> {
+      const client = await obterClient();
+      let chaveamentoId: string | null;
+      try {
+        // 1) Campeonato finalizado não aceita mais mudanças.
+        const camp = await client
+          .from("campeonatos")
+          .select("status")
+          .eq("id", ref.campeonatoId)
+          .maybeSingle();
+        if (camp.error || !camp.data) return erroLeitura();
+        if (normalizarStatus((camp.data as { status?: unknown }).status) === "finalizado") {
+          return { ok: false, erro: { code: "REMOCAO_BLOQUEADA" } };
+        }
+        // A dupla precisa ser desta categoria (a chave descartada é a dela).
+        const dup = await client
+          .from("duplas")
+          .select("categoria_id")
+          .eq("id", duplaId)
+          .maybeSingle();
+        if (dup.error) return erroLeitura();
+        if (!dup.data) return { ok: true, valor: undefined }; // já não existe: idempotente
+        if ((dup.data as { categoria_id?: string }).categoria_id !== ref.categoriaId) {
+          return { ok: false, erro: { code: "DUPLA_NAO_ENCONTRADA" } };
+        }
+        // 2) Existe chave nesta categoria?
+        const chav = await client
+          .from("chaveamentos")
+          .select("id")
+          .eq("categoria_id", ref.categoriaId)
+          .maybeSingle();
+        if (chav.error) return erroLeitura();
+        chaveamentoId = (chav.data as { id?: string } | null)?.id ?? null;
+        if (chaveamentoId !== null) {
+          // 3) Nenhum jogo pode ter placar nem vencedor (W.O. entra aqui).
+          const jogos = await client
+            .from("jogos")
+            .select("vencedor_id, placar_a, placar_b")
+            .eq("chaveamento_id", chaveamentoId);
+          if (jogos.error) return erroLeitura();
+          const linhas = (jogos.data ?? []) as {
+            vencedor_id: string | null;
+            placar_a: number | null;
+            placar_b: number | null;
+          }[];
+          if (
+            linhas.some(
+              (j) => j.vencedor_id !== null || j.placar_a !== null || j.placar_b !== null,
+            )
+          ) {
+            return { ok: false, erro: { code: "REMOCAO_COM_RESULTADOS" } };
+          }
+        }
+      } catch {
+        return erroLeitura();
+      }
+      if (chaveamentoId === null) return store.removerDupla(duplaId);
+      try {
+        // 4) Descarta a chave (jogos, grupos e grupo_duplas caem em cascata)...
+        const delChave = await client.from("chaveamentos").delete().eq("id", chaveamentoId);
+        if (delChave.error) return erroPersistencia();
+        chaveamentoIdPorCategoria.delete(ref.categoriaId);
+        // 5) ...e só então apaga a dupla (os jogos referenciavam a dupla).
+        const delDupla = await client.from("duplas").delete().eq("id", duplaId);
+        if (delDupla.error) return erroPersistencia();
+      } catch {
+        return erroPersistencia();
+      }
+      return { ok: true, valor: undefined };
+    },
     // -----------------------------------------------------------------------
     // R1.7 / R1.8: listar duplas (ordenadas; vazio quando não há duplas)
     // -----------------------------------------------------------------------
