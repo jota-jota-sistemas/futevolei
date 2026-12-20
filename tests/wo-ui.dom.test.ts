@@ -45,17 +45,32 @@ const HTML = `
     <p data-aviso-chaveamento hidden></p><ul data-lista-duplas></ul>
   </section>`;
 
-const jogo = (id: string, wo = false) => ({ id, wo: wo ? true : undefined });
+const jogo = (id: string, wo = false, jogado = false) => ({
+  id,
+  wo: wo ? true : undefined,
+  a: { bye: false },
+  b: { bye: false },
+  placarA: jogado ? 18 : null,
+  placarB: jogado ? 10 : null,
+  vencedorId: jogado ? "1" : null,
+});
 const chaveamento = (over: Record<string, unknown> = {}): Bracket =>
-  ({ matches: [jogo("m1"), jogo("m2")], duplas: [], campeaId: null, ...over }) as unknown as Bracket;
+  ({ matches: [jogo("m1", false, true), jogo("m2")], duplas: [], campeaId: null, ...over }) as unknown as Bracket;
+const chaveamentoSemPlacares = (): Bracket =>
+  ({ matches: [jogo("m1"), jogo("m2")], duplas: [], campeaId: null }) as unknown as Bracket;
 
-let store: { marcarDuplaWO: ReturnType<typeof vi.fn>; removerDupla: ReturnType<typeof vi.fn> };
+let store: {
+  marcarDuplaWO: ReturnType<typeof vi.fn>;
+  removerDupla: ReturnType<typeof vi.fn>;
+  removerDuplaDescartandoChave: ReturnType<typeof vi.fn>;
+};
 
 beforeEach(() => {
   document.body.innerHTML = "";
   store = {
     marcarDuplaWO: vi.fn(),
     removerDupla: vi.fn(async () => okR(undefined)),
+    removerDuplaDescartandoChave: vi.fn(async () => okR(undefined)),
   };
 });
 
@@ -92,7 +107,7 @@ const botao = (texto: string) =>
   qa<HTMLButtonElement>("[role=alertdialog] button").find((b) => b.textContent === texto)!;
 
 describe("botão W.O. na lista de duplas", () => {
-  it("com chaveamento gerado cada dupla ativa tem W.O. e editar, mas não remover", () => {
+  it("com chaveamento gerado e placar lançado cada dupla ativa tem W.O. e editar, mas não remover", () => {
     montar([par("1", "Ana", "Bia"), par("2", "Cris", "Duda")], chaveamento());
     expect(botoesWo()).toHaveLength(2);
     expect(botoesWo()[0].getAttribute("aria-label")).toContain("como W.O.");
@@ -209,5 +224,61 @@ describe("confirmação e efeito do W.O.", () => {
     botao("Confirmar W.O.").click();
     await esperar();
     expect(store.removerDupla).not.toHaveBeenCalled();
+  });
+});
+
+describe("remover dupla com o chaveamento gerado e sem placares", () => {
+  const remover = () => qa<HTMLButtonElement>(".org__remover");
+  it("mostra o ✕ em cada dupla quando nenhum placar foi lançado", () => {
+    montar([par("1", "Ana", "Bia"), par("2", "Cris", "Duda")], chaveamentoSemPlacares());
+    expect(remover()).toHaveLength(2);
+    expect(remover()[0].getAttribute("aria-label")).toContain("descartar o chaveamento");
+  });
+  it("clicar no ✕ pede confirmação e não grava nada", () => {
+    montar([par("1", "Ana", "Bia")], chaveamentoSemPlacares());
+    remover()[0].click();
+    expect(confirmacao()!.textContent).toContain("chaveamento desta categoria será descartado");
+    expect(store.removerDuplaDescartandoChave).not.toHaveBeenCalled();
+  });
+  it("Cancelar fecha a confirmação sem gravar", () => {
+    montar([par("1", "Ana", "Bia")], chaveamentoSemPlacares());
+    remover()[0].click();
+    botao("Cancelar").click();
+    expect(confirmacao()).toBeNull();
+    expect(store.removerDuplaDescartandoChave).not.toHaveBeenCalled();
+  });
+  it("confirmar remove a dupla, zera o chaveamento e avisa", async () => {
+    const { estado, aoMudar } = montar(
+      [par("1", "Ana", "Bia"), par("2", "Cris", "Duda")],
+      chaveamentoSemPlacares(),
+    );
+    remover()[0].click();
+    botao("Remover e descartar a chave").click();
+    await esperar();
+    expect(store.removerDuplaDescartandoChave).toHaveBeenCalledWith(REF, "1");
+    expect(store.removerDupla).not.toHaveBeenCalled();
+    expect(estado.bracket).toBeNull();
+    expect(estado.duplas.map((d) => d.id)).toEqual(["2"]);
+    expect(aoMudar).toHaveBeenCalled();
+    expect(toasts().join(" ")).toContain("gere-o de novo");
+  });
+  it("erro da store: mostra a mensagem e mantém chave e dupla", async () => {
+    store.removerDuplaDescartandoChave.mockResolvedValue(erroR("REMOCAO_COM_RESULTADOS"));
+    const { estado } = montar([par("1", "Ana", "Bia")], chaveamentoSemPlacares());
+    remover()[0].click();
+    botao("Remover e descartar a chave").click();
+    await esperar();
+    expect(confirmacao()!.textContent).toContain("já há placares lançados");
+    expect(estado.bracket).not.toBeNull();
+    expect(estado.duplas).toHaveLength(1);
+  });
+  it("duplo toque em confirmar grava uma vez só", async () => {
+    montar([par("1", "Ana", "Bia")], chaveamentoSemPlacares());
+    remover()[0].click();
+    const confirmar = botao("Remover e descartar a chave");
+    confirmar.click();
+    confirmar.click();
+    await esperar();
+    expect(store.removerDuplaDescartandoChave).toHaveBeenCalledTimes(1);
   });
 });

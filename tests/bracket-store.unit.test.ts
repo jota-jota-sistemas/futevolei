@@ -330,6 +330,81 @@ describe("Bracket_Store.removerDupla", () => {
   });
 });
 
+describe("Bracket_Store.removerDuplaDescartandoChave", () => {
+  const configurarBase = (mock: SupabaseMock, status = "em_andamento") => {
+    mock.configurar("campeonatos", "select", ok({ status }));
+    mock.configurar("duplas", "select", ok({ categoria_id: REF.categoriaId }));
+  };
+  const apagou = (mock: SupabaseMock, tabela: string) =>
+    mock.calls.some((c) => c.table === tabela && c.op === "delete");
+  it("chave sem placares: descarta a chave e depois apaga a dupla", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar(
+      "jogos",
+      "select",
+      ok([{ vencedor_id: null, placar_a: null, placar_b: null }]),
+    );
+    const store = criarBracketStoreBrowser(mock.asClient());
+    const r = await store.removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: true, valor: undefined });
+    const apagados = mock.calls.filter((c) => c.op === "delete").map((c) => c.table);
+    expect(apagados).toEqual(["chaveamentos", "duplas"]);
+  });
+  it("jogo com placar ao vivo: bloqueia com REMOCAO_COM_RESULTADOS e não apaga nada", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar("jogos", "select", ok([{ vencedor_id: null, placar_a: 3, placar_b: 2 }]));
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: false, erro: { code: "REMOCAO_COM_RESULTADOS" } });
+    expect(mock.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+  it("jogo com vencedor (inclui W.O.): bloqueia com REMOCAO_COM_RESULTADOS", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar("jogos", "select", ok([{ vencedor_id: "d2", placar_a: null, placar_b: null }]));
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: false, erro: { code: "REMOCAO_COM_RESULTADOS" } });
+    expect(mock.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+  it("campeonato finalizado: bloqueia com REMOCAO_BLOQUEADA", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock, "finalizado");
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: false, erro: { code: "REMOCAO_BLOQUEADA" } });
+    expect(mock.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+  it("dupla de outra categoria: DUPLA_NAO_ENCONTRADA, sem apagar", async () => {
+    const mock = new SupabaseMock();
+    mock.configurar("campeonatos", "select", ok({ status: "em_andamento" }));
+    mock.configurar("duplas", "select", ok({ categoria_id: "outra" }));
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: false, erro: { code: "DUPLA_NAO_ENCONTRADA" } });
+    expect(mock.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+  it("sem chaveamento: age como removerDupla (só apaga a dupla)", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok(null));
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: true, valor: undefined });
+    expect(apagou(mock, "duplas")).toBe(true);
+    expect(apagou(mock, "chaveamentos")).toBe(false);
+  });
+  it("falha ao apagar a chave: erro de persistência e a dupla fica", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar("jogos", "select", ok([]));
+    mock.configurar("chaveamentos", "delete", fail());
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r.ok).toBe(false);
+    expect(apagou(mock, "duplas")).toBe(false);
+  });
+});
 // ===========================================================================
 // listarDuplas (R1.7 / R1.8)
 // ===========================================================================

@@ -163,7 +163,7 @@ describe("duplas", () => {
     expect(estado.duplas.map((d) => d.atletaA)).toEqual(["Ana"]);
   });
   it("com chaveamento gerado, remover some, editar fica e o aviso aparece", () => {
-    montarDuplas([par("1", "Ana", "Bia")], { matches: [], duplas: [] });
+    montarDuplas([par("1", "Ana", "Bia")], { matches: [{ id: "m1", a: { bye: false }, b: { bye: false }, placarA: 18, placarB: 10, vencedorId: "1" }], duplas: [] });
     expect(document.querySelectorAll(".org__remover")).toHaveLength(0);
     expect(document.querySelectorAll(".org__acao-linha")).toHaveLength(1); // só o ✎
     expect(q<HTMLElement>("[data-aviso-chaveamento]").hidden).toBe(false);

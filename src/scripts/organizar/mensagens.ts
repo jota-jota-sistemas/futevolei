@@ -15,6 +15,8 @@ export function mensagemErro(erro: DomainError): string {
       return "Já existe uma dupla com esse nome nesta categoria.";
     case "REMOCAO_BLOQUEADA":
       return "Não é possível remover duplas depois que o chaveamento foi gerado.";
+    case "REMOCAO_COM_RESULTADOS":
+      return "Não é possível remover a dupla: já há placares lançados nesta categoria. Para tirá-la da disputa, use W.O.";
     case "FORMATO_AUSENTE":
       return "Escolha um formato antes de gerar o chaveamento.";
     case "FORMATO_INVALIDO":
