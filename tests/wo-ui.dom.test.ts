@@ -234,6 +234,17 @@ describe("remover dupla com o chaveamento gerado e sem placares", () => {
     expect(remover()).toHaveLength(2);
     expect(remover()[0].getAttribute("aria-label")).toContain("descartar o chaveamento");
   });
+  it("jogo decidido por W.O. não esconde o ✕; placar real esconde", () => {
+    const comWo = {
+      matches: [{ ...jogo("m1", true), placarA: null, placarB: null, vencedorId: "2" }, jogo("m2")],
+      duplas: [],
+      campeaId: null,
+    } as unknown as Bracket;
+    montar([par("1", "Ana", "Bia", "2026-02-01T00:00:00.000Z"), par("2", "Cris", "Duda")], comWo);
+    expect(remover()).toHaveLength(2);
+    montar([par("1", "Ana", "Bia")], chaveamento()); // tem jogo com placar 18 x 10
+    expect(remover()).toHaveLength(0);
+  });
   it("clicar no ✕ pede confirmação e não grava nada", () => {
     montar([par("1", "Ana", "Bia")], chaveamentoSemPlacares());
     remover()[0].click();
