@@ -115,7 +115,8 @@ export interface BracketStore {
   /**
    * Remove a dupla mesmo com o chaveamento já gerado, DESCARTANDO o chaveamento
    * da categoria (o organizador gera de novo). Só vale enquanto nenhum placar foi
-   * lançado: com placar ou vencedor (inclui W.O.) devolve REMOCAO_COM_RESULTADOS,
+   * lançado: com placar ou vencedor devolve REMOCAO_COM_RESULTADOS (jogos decididos
+   * por W.O. não contam),
    * e com o campeonato finalizado, REMOCAO_BLOQUEADA. Sem chaveamento, age como
    * `removerDupla`.
    */
@@ -487,20 +488,24 @@ export function criarBracketStoreBrowser(
         if (chav.error) return erroLeitura();
         chaveamentoId = (chav.data as { id?: string } | null)?.id ?? null;
         if (chaveamentoId !== null) {
-          // 3) Nenhum jogo pode ter placar nem vencedor (W.O. entra aqui).
+          // 3) Nenhum jogo disputado pode ter placar ou vencedor. Jogo decidido
+          //    por W.O. não conta: a dupla em W.O. segue fora ao gerar de novo.
           const jogos = await client
             .from("jogos")
-            .select("vencedor_id, placar_a, placar_b")
+            .select("vencedor_id, placar_a, placar_b, wo")
             .eq("chaveamento_id", chaveamentoId);
           if (jogos.error) return erroLeitura();
           const linhas = (jogos.data ?? []) as {
             vencedor_id: string | null;
             placar_a: number | null;
             placar_b: number | null;
+            wo?: boolean | null;
           }[];
           if (
             linhas.some(
-              (j) => j.vencedor_id !== null || j.placar_a !== null || j.placar_b !== null,
+              (j) =>
+                j.wo !== true &&
+                (j.vencedor_id !== null || j.placar_a !== null || j.placar_b !== null),
             )
           ) {
             return { ok: false, erro: { code: "REMOCAO_COM_RESULTADOS" } };

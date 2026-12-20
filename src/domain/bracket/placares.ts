@@ -31,3 +31,19 @@ export function avisoDePlacaresPerdidos(resumo: ResumoPlacares): string | null {
   const n = resumo.comPlacar;
   return `${n} ${n === 1 ? "placar registrado" : "placares registrados"}`;
 }
+
+/**
+ * Algum jogo foi disputado de verdade (placar ou vencedor lançado)? Jogo
+ * decidido por W.O. não conta: não tem placar e é refeito ao gerar a chave de
+ * novo (a dupla em W.O. continua fora).
+ */
+export function temJogoDisputado(bracket: Pick<Bracket, "matches"> | null): boolean {
+  if (!bracket) return false;
+  return bracket.matches.some(
+    (m) =>
+      !m.a.bye &&
+      !m.b.bye &&
+      m.wo !== true &&
+      (m.placarA !== null || m.placarB !== null || m.vencedorId !== null),
+  );
+}
