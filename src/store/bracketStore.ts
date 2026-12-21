@@ -489,10 +489,11 @@ export function criarBracketStoreBrowser(
         chaveamentoId = (chav.data as { id?: string } | null)?.id ?? null;
         if (chaveamentoId !== null) {
           // 3) Nenhum jogo disputado pode ter placar ou vencedor. Jogo decidido
-          //    por W.O. não conta: a dupla em W.O. segue fora ao gerar de novo.
+          //    por W.O. não conta: a dupla em W.O. segue fora ao gerar de novo. Jogo com
+          //    bye também não: o gerador já grava a dupla que passou como vencedora.
           const jogos = await client
             .from("jogos")
-            .select("vencedor_id, placar_a, placar_b, wo")
+            .select("vencedor_id, placar_a, placar_b, wo, a_bye, b_bye")
             .eq("chaveamento_id", chaveamentoId);
           if (jogos.error) return erroLeitura();
           const linhas = (jogos.data ?? []) as {
@@ -500,11 +501,15 @@ export function criarBracketStoreBrowser(
             placar_a: number | null;
             placar_b: number | null;
             wo?: boolean | null;
+            a_bye?: boolean | null;
+            b_bye?: boolean | null;
           }[];
           if (
             linhas.some(
               (j) =>
                 j.wo !== true &&
+                j.a_bye !== true &&
+                j.b_bye !== true &&
                 (j.vencedor_id !== null || j.placar_a !== null || j.placar_b !== null),
             )
           ) {

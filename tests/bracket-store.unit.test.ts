@@ -370,6 +370,18 @@ describe("Bracket_Store.removerDuplaDescartandoChave", () => {
     expect(r).toEqual({ ok: true, valor: undefined });
     expect(mock.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["chaveamentos", "duplas"]);
   });
+  it("jogo com bye (vencedor gravado pelo gerador): não bloqueia", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar(
+      "jogos",
+      "select",
+      ok([{ vencedor_id: "d2", placar_a: null, placar_b: null, wo: false, a_bye: false, b_bye: true }]),
+    );
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: true, valor: undefined });
+  });
   it("jogo com vencedor (não W.O.): bloqueia com REMOCAO_COM_RESULTADOS", async () => {
     const mock = new SupabaseMock();
     configurarBase(mock);
