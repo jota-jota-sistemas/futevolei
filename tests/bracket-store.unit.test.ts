@@ -361,7 +361,16 @@ describe("Bracket_Store.removerDuplaDescartandoChave", () => {
     expect(r).toEqual({ ok: false, erro: { code: "REMOCAO_COM_RESULTADOS" } });
     expect(mock.calls.some((c) => c.op === "delete")).toBe(false);
   });
-  it("jogo com vencedor (inclui W.O.): bloqueia com REMOCAO_COM_RESULTADOS", async () => {
+  it("jogo decidido só por W.O.: não bloqueia e descarta a chave", async () => {
+    const mock = new SupabaseMock();
+    configurarBase(mock);
+    mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));
+    mock.configurar("jogos", "select", ok([{ vencedor_id: "d2", placar_a: null, placar_b: null, wo: true }]));
+    const r = await criarBracketStoreBrowser(mock.asClient()).removerDuplaDescartandoChave(REF, "d1");
+    expect(r).toEqual({ ok: true, valor: undefined });
+    expect(mock.calls.filter((c) => c.op === "delete").map((c) => c.table)).toEqual(["chaveamentos", "duplas"]);
+  });
+  it("jogo com vencedor (não W.O.): bloqueia com REMOCAO_COM_RESULTADOS", async () => {
     const mock = new SupabaseMock();
     configurarBase(mock);
     mock.configurar("chaveamentos", "select", ok({ id: "chav-1" }));

@@ -20,7 +20,7 @@ import { rotuloDupla, gerarNomeDupla } from "../../domain/pairs/nome";
 import { validarDuplaCandidata, listarDuplasOrdenadas } from "../../domain/pairs/validation";
 import { acharDuplaRepetida } from "../../domain/pairs/repetida";
 import { duplasForaDaChave, planejarDuplasTardias, type ResultadoTardia } from "../../domain/bracket/tardia";
-import { resumirPlacares } from "../../domain/bracket/placares";
+import { temJogoDisputado } from "../../domain/bracket/placares";
 import { mensagemErro } from "./mensagens";
 import { ligarRascunho, type Rascunho } from "./rascunho";
 import type { OpcoesToast } from "./toast";
@@ -670,7 +670,8 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     texto.className = "org__dupla-wo-aviso";
     texto.textContent =
       `Remover ${rotuloDupla(dupla)}? O chaveamento desta categoria será descartado ` +
-      "(nenhum placar foi lançado) e você precisará gerá-lo de novo. Isso não pode ser desfeito.";
+      "(nenhum placar foi lançado) e você precisará gerá-lo de novo. Duplas em W.O. continuam " +
+      "fora no novo sorteio. Isso não pode ser desfeito.";
 
     const msg = document.createElement("p");
     msg.className = "org__erro";
@@ -863,7 +864,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
     if (
       confirmandoRemocaoId !== null &&
       (!travadas ||
-        resumirPlacares(estado.bracket).comPlacar > 0 ||
+        temJogoDisputado(estado.bracket) ||
         !estado.duplas.some((d) => d.id === confirmandoRemocaoId))
     ) {
       confirmandoRemocaoId = null;
@@ -879,7 +880,7 @@ export function ligarDuplas(deps: DepsDuplas): ControleDuplas {
       confirmandoTardiaId = null;
     }
 
-    const semPlacares = travadas && resumirPlacares(estado.bracket).comPlacar === 0;
+    const semPlacares = travadas && !temJogoDisputado(estado.bracket);
     for (const dupla of estado.duplas) {
       const li = document.createElement("li");
       li.className = "org__dupla";
